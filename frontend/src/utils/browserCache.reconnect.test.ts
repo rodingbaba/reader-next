@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi, beforeEach } from 'vitest'
 import {
   setBrowserCachedChapter,
   getBrowserCachedChapter,
+  listBrowserCacheSummary,
   resetDbInstance,
 } from './browserCache'
 import * as nativeBridge from './nativeBridge'
@@ -19,6 +20,7 @@ vi.mock('./appLogger', () => ({
 describe('browserCache reconnect and oversized protection', () => {
   const store = new Map<string, any>()
   let shouldFailOnceWithClosing = false
+  let shouldFailOnceWithUnknownError = false
 
   beforeAll(() => {
     const createFakeDb = () => ({
@@ -28,6 +30,12 @@ describe('browserCache reconnect and oversized protection', () => {
           shouldFailOnceWithClosing = false
           const err = new Error("Failed to execute 'transaction' on 'IDBDatabase': The database connection is closing.")
           err.name = 'InvalidStateError'
+          throw err
+        }
+        if (shouldFailOnceWithUnknownError) {
+          shouldFailOnceWithUnknownError = false
+          const err = new Error("UnknownError: Connection to Indexed Database server lost. The operation will be aborted.")
+          err.name = 'UnknownError'
           throw err
         }
         const tx: any = {
@@ -47,11 +55,34 @@ describe('browserCache reconnect and oversized protection', () => {
               })
               return req
             },
+            index: () => ({
+              openKeyCursor: () => {
+                const entries = Array.from(store.values())
+                let idx = 0
+                const req: any = {}
+                const triggerNext = () => {
+                  if (idx < entries.length) {
+                    const entry = entries[idx++]
+                    req.result = {
+                      key: entry.bookUrl,
+                      continue: () => {
+                        queueMicrotask(triggerNext)
+                      },
+                    }
+                  } else {
+                    req.result = null
+                  }
+                  req.onsuccess?.({ target: req })
+                }
+                queueMicrotask(triggerNext)
+                return req
+              },
+            }),
           }),
         }
         setTimeout(() => {
           tx.oncomplete?.()
-        }, 15)
+        }, 30)
         return tx
       },
     })
@@ -69,6 +100,7 @@ describe('browserCache reconnect and oversized protection', () => {
     vi.clearAllMocks()
     resetDbInstance()
     shouldFailOnceWithClosing = false
+    shouldFailOnceWithUnknownError = false
   })
 
   it('skips invokeData saveCache when chapter content exceeds 250KB', async () => {
@@ -112,19 +144,56 @@ describe('browserCache reconnect and oversized protection', () => {
   })
 
   it('automatically reconnects and retries transaction when connection is closing', async () => {
-    // 预存一条数据
     await setBrowserCachedChapter({
       bookUrl: 'test-reconnect-book',
       chapterUrl: 'test-reconnect-ch1',
       content: '重连测试正文',
     })
 
-    // 设置下一次 transaction 同步抛出 InvalidStateError (The database connection is closing.)
     shouldFailOnceWithClosing = true
 
-    // 执行读取操作，应当自愈并成功拿到数据
     const result = await getBrowserCachedChapter('test-reconnect-book', 'test-reconnect-ch1')
     expect(result).toBe('重连测试正文')
     expect(shouldFailOnceWithClosing).toBe(false)
+  })
+
+  it('automatically recovers from UnknownError: Connection to Indexed Database server lost', async () => {
+    await setBrowserCachedChapter({
+      bookUrl: 'test-server-lost-book',
+      chapterUrl: 'test-server-lost-ch1',
+      content: '服务脱机重连正文',
+    })
+
+    // 模拟 WebKit 重启后 StorageProcess 抛出 UnknownError
+    shouldFailOnceWithUnknownError = true
+
+    const result = await getBrowserCachedChapter('test-server-lost-book', 'test-server-lost-ch1')
+    expect(result).toBe('服务脱机重连正文')
+    expect(shouldFailOnceWithUnknownError).toBe(false)
+  })
+
+  it('computes summary using openKeyCursor without loading chapter content', async () => {
+    // 写入两本书的若干章节
+    await setBrowserCachedChapter({
+      bookUrl: 'book-a',
+      chapterUrl: 'ch-1',
+      content: 'book-a content 1',
+    })
+    await setBrowserCachedChapter({
+      bookUrl: 'book-a',
+      chapterUrl: 'ch-2',
+      content: 'book-a content 2',
+    })
+    await setBrowserCachedChapter({
+      bookUrl: 'book-b',
+      chapterUrl: 'ch-1',
+      content: 'book-b content 1',
+    })
+
+    const summaries = await listBrowserCacheSummary()
+    const summaryMap = new Map(summaries.map((s) => [s.bookUrl, s.cachedChapterCount]))
+
+    expect(summaryMap.get('book-a')).toBeGreaterThanOrEqual(2)
+    expect(summaryMap.get('book-b')).toBeGreaterThanOrEqual(1)
   })
 })
