@@ -64,25 +64,36 @@ export const useOfflineDownloadStore = defineStore('offlineDownload', () => {
         startIndex: params.startIndex || 0,
         count: params.count || undefined,
         signal: cancelSignal,
-        onProgress: ({ completed, total, chapterTitle }) => {
+        onProgress: ({ completed, total, chapterTitle, processedCount, failedCount }) => {
           completedCount.value = completed
           totalCount.value = total
           currentChapterName.value = chapterTitle
-          currentStatus.value = `下载到本机中 (${completed}/${total})`
-          progress.value = total > 0 ? Math.round((completed / total) * 100) : 100
+          const currentProcessed = processedCount ?? completed
+          currentStatus.value = `下载到本机中 (${completed}/${total}${failedCount ? `，${failedCount}章异常` : ''})`
+          progress.value = total > 0 ? Math.round((currentProcessed / total) * 100) : 100
         },
       })
 
       if (!cancelSignal.cancelled) {
         progress.value = 100
-        if (result.newlyCached === 0) {
+        if (result.failedCount && result.failedCount > 0) {
+          if (result.completed === 0) {
+            currentStatus.value = `离线下载失败 (${result.failedCount} 章出错)`
+            appStore.showToast(`离线写入失败，本地存储异常 (${result.failedCount} 章)`, 'error')
+          } else {
+            currentStatus.value = `部分离线完成 (${result.completed} 成功, ${result.failedCount} 失败)`
+            appStore.showToast(`部分章节离线失败 (${result.failedCount} 章)`, 'warning')
+          }
+          appLog('缓存', `全局后台下载异常结束: 《${params.book.name}》完成 ${result.completed}/${result.total} 章, 失败 ${result.failedCount} 章`)
+        } else if (result.newlyCached === 0) {
           currentStatus.value = '所选章节已全部就绪'
           appStore.showToast('已全部离线，无需重复下载', 'success')
+          appLog('缓存', `全局后台下载完成: 《${params.book.name}》所选章节已全部就绪`)
         } else {
           currentStatus.value = `全本离线完成，共 ${result.completed} 章`
           appStore.showToast(`《${params.book.name}》离线下载完成`, 'success')
+          appLog('缓存', `全局后台下载成功: 《${params.book.name}》完成 ${result.completed}/${result.total} 章`)
         }
-        appLog('缓存', `全局后台下载成功: 《${params.book.name}》完成 ${result.completed}/${result.total} 章`)
       } else {
         currentStatus.value = '下载已停止'
         appLog('缓存', `全局后台下载已由用户取消: 《${params.book.name}》`)

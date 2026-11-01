@@ -203,6 +203,13 @@ struct HybridWebView: UIViewRepresentable {
             drainPendingListeningDurations()
         }
 
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            LogManager.shared.log("⚠️ WebContent 进程被系统终止(OOM/挂起)，触发自动重载恢复", category: "系统")
+            DispatchQueue.main.async {
+                webView.reload()
+            }
+        }
+
         @objc private func onAppWillEnterForeground() {
             TTSManager.shared.flushListeningDuration(force: true)
             DispatchQueue.main.async { [weak self] in

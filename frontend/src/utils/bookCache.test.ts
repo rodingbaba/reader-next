@@ -100,6 +100,40 @@ describe('cacheBookToBrowser', () => {
 
     expect(result.newlyCached).toBeLessThan(20)
   })
+
+  it('tracks failed chapters accurately and does not falsely count them as completed', async () => {
+    const mockBook = {
+      bookUrl: 'local-epub:test1234',
+      name: '测试本地EPUB',
+      origin: 'local-epub',
+    } as any
+
+    const chapters = [
+      { index: 0, title: '第1章', url: 'chapter-0' },
+      { index: 1, title: '第2章', url: 'chapter-1' },
+    ]
+
+    // 模拟写入第 0 章成功，第 1 章失败（如 IndexedDB connection closing）
+    vi.mocked(browserCache.setBrowserCachedChapter).mockImplementation(async ({ chapterUrl }) => {
+      if (chapterUrl === 'chapter-1') {
+        throw new Error('InvalidStateError: The database connection is closing.')
+      }
+    })
+
+    const progressList: any[] = []
+    const result = await cacheBookToBrowser({
+      book: mockBook,
+      chapters,
+      onProgress: (p) => progressList.push(p),
+    })
+
+    expect(result.total).toBe(2)
+    expect(result.completed).toBe(1)
+    expect(result.newlyCached).toBe(1)
+    expect(result.failedCount).toBe(1)
+    expect(progressList[progressList.length - 1].failedCount).toBe(1)
+    expect(progressList[progressList.length - 1].completed).toBe(1)
+  })
 })
 
 describe('clearBookOfflineCache', () => {

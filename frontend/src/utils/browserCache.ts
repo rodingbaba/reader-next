@@ -46,16 +46,54 @@ function cacheKey(bookUrl: string, chapterUrl: string) {
   return `${bookUrl}::${chapterUrl}`
 }
 
+export function resetDbInstance() {
+  if (dbPromise) {
+    dbPromise.then((db) => {
+      try {
+        db.close()
+      } catch {
+        // ignore
+      }
+    }).catch(() => { })
+  }
+  dbPromise = null
+}
+
+function isClosingOrInvalidStateError(err: unknown): boolean {
+  if (!err) return false
+  const errStr = String(err).toLowerCase()
+  const name = typeof err === 'object' && err !== null && 'name' in err ? String((err as any).name) : ''
+  return (
+    name === 'InvalidStateError' ||
+    errStr.includes('closing') ||
+    errStr.includes('closed') ||
+    errStr.includes('invalidstateerror')
+  )
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION)
 
-      request.onerror = () => reject(request.error)
+      request.onerror = () => {
+        dbPromise = null
+        reject(request.error)
+      }
       request.onsuccess = () => {
         const db = request.result
         db.onversionchange = () => {
-          db.close()
+          try {
+            db.close()
+          } catch {
+            // ignore
+          }
+          dbPromise = null
+        }
+        db.onclose = () => {
+          dbPromise = null
+        }
+        db.onerror = () => {
           dbPromise = null
         }
         resolve(db)
@@ -85,39 +123,84 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise!
 }
 
+// 页面可见性联动：当从系统分享面板/后台恢复前台时，若连接已被 WebKit 挂起，重置连接句柄以便自愈
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && dbPromise) {
+      dbPromise.then((db) => {
+        // 部分浏览器提供已关闭状态探测
+        if ((db as any).closed) {
+          dbPromise = null
+        }
+      }).catch(() => {
+        dbPromise = null
+      })
+    }
+  })
+}
+
 /**
  * 在指定 store 上执行事务。
  * storeName 默认为 chapters，chapter_lists 表需显式传入。
+ * 具备断线自动自愈机制 (Auto-Reconnect & Retry)：
+ * 若底层连接因 WebKit 挂起进入 closing/closed 状态，自动销毁句柄并重试一次全新连接。
  */
 async function withStore<T>(
   mode: IDBTransactionMode,
   handler: (store: IDBObjectStore) => Promise<T>,
   storeName: string = STORE_NAME,
+  isRetry: boolean = false,
 ): Promise<T> {
-  const db = await openDb()
-  return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(storeName, mode)
-    const store = tx.objectStore(storeName)
-    let result: T
+  let db: IDBDatabase
+  try {
+    db = await openDb()
+  } catch (err) {
+    dbPromise = null
+    throw err
+  }
 
-    tx.oncomplete = () => {
-      resolve(result)
-    }
-    tx.onerror = () => {
-      reject(tx.error)
-    }
-    tx.onabort = () => {
-      reject(tx.error || new Error('IndexedDB 事务已中止'))
-    }
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      let tx: IDBTransaction
+      try {
+        tx = db.transaction(storeName, mode)
+      } catch (syncErr) {
+        // 同步抛出 InvalidStateError (如: The database connection is closing.)
+        return reject(syncErr)
+      }
 
-    handler(store)
-      .then((res) => {
-        result = res
+      const store = tx.objectStore(storeName)
+      let result: T
+
+      tx.oncomplete = () => {
+        resolve(result)
+      }
+      tx.onerror = () => {
+        reject(tx.error)
+      }
+      tx.onabort = () => {
+        reject(tx.error || new Error('IndexedDB 事务已中止'))
+      }
+
+      handler(store)
+        .then((res) => {
+          result = res
+        })
+        .catch((error) => {
+          reject(error)
+        })
+    })
+  } catch (err) {
+    if (!isRetry && isClosingOrInvalidStateError(err)) {
+      appLog('系统', '检测到 IndexedDB 连接失效或正在关闭，执行自动重连并重试事务', {
+        storeName,
+        err: String(err),
       })
-      .catch((error) => {
-        reject(error)
-      })
-  })
+      resetDbInstance()
+      return withStore(mode, handler, storeName, true)
+    }
+    throw err
+  }
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -142,11 +225,18 @@ export async function setBrowserCachedChapter(params: {
   content: string
 }) {
   // Native 双写：失败不阻塞 IndexedDB 写入（IndexedDB 为权威兜底）
+  // 巨型内容防爆保护：若单章文本异常巨大（> 250KB），跳过向 Native Bridge 的无用大对象全量 IPC 拷贝
   if (isNativeApp()) {
-    void invokeData('saveCache', params).catch((e) => {
-      console.error('Native saveCache error', e)
-    })
-    // 不 return，继续走 IndexedDB 写入
+    const rawLen = params.content ? params.content.length : 0
+    if (rawLen <= 250 * 1024) {
+      void invokeData('saveCache', params).catch((e) => {
+        console.error('Native saveCache error', e)
+      })
+    } else {
+      appLog('正文', `单章正文过大 (${(rawLen / 1024).toFixed(1)}KB > 250KB)，安全跳过原生 Bridge 冗余全量拷贝`, {
+        chapterTitle: params.chapterTitle,
+      })
+    }
   }
 
   return withStore('readwrite', async (store) => {

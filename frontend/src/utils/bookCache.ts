@@ -12,6 +12,8 @@ import { isLocalBook } from './localBook'
 export interface CacheProgress {
   total: number
   completed: number
+  failedCount?: number
+  processedCount?: number
   chapterTitle: string
 }
 
@@ -45,6 +47,7 @@ export async function cacheBookToBrowser(params: {
       total: 0,
       completed: 0,
       newlyCached: 0,
+      failedCount: 0,
     }
   }
 
@@ -58,6 +61,7 @@ export async function cacheBookToBrowser(params: {
 
   let completed = 0
   let newlyCached = 0
+  let failedCount = 0
   const pendingChapters: BookChapter[] = []
 
   // 3. 区分已缓存与待拉取章节
@@ -74,6 +78,8 @@ export async function cacheBookToBrowser(params: {
     params.onProgress?.({
       total: sliced.length,
       completed,
+      failedCount: 0,
+      processedCount: completed,
       chapterTitle: sliced[Math.min(completed - 1, sliced.length - 1)]?.title || '',
     })
   }
@@ -114,14 +120,18 @@ export async function cacheBookToBrowser(params: {
           params.onProgress?.({
             total: sliced.length,
             completed,
+            failedCount,
+            processedCount: completed + failedCount,
             chapterTitle: chapter.title,
           })
         } catch (err) {
           appLog('缓存', `章节下载写入异常: ${chapter.title}`, { err: String(err) })
-          completed += 1
+          failedCount += 1
           params.onProgress?.({
             total: sliced.length,
             completed,
+            failedCount,
+            processedCount: completed + failedCount,
             chapterTitle: `${chapter.title} (下载失败)`,
           })
         }
@@ -137,12 +147,13 @@ export async function cacheBookToBrowser(params: {
     appLog('缓存', `离线下载被用户中断: 已完成 ${completed}/${sliced.length}`)
   }
 
-  appLog('缓存', `批量离线完成: 目标共 ${sliced.length} 章, 跳过已就绪 ${completed - newlyCached} 章, 新下载 ${newlyCached} 章`)
+  appLog('缓存', `批量离线完成: 目标共 ${sliced.length} 章, 成功 ${completed} 章 (跳过已就绪 ${completed - newlyCached} 章, 新下载 ${newlyCached} 章), 失败 ${failedCount} 章`)
 
   return {
     total: sliced.length,
     completed,
     newlyCached,
+    failedCount,
   }
 }
 
