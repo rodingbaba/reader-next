@@ -78,7 +78,7 @@ services:
     container_name: reader-next
     restart: unless-stopped
     ports:
-      - "18080:18080"
+      - "18080:18080" # 宿主机端口:容器端口（若在 NAS 等环境遇到 18080 冲突，可将前面端口改为如 28080:18080）
     environment:
       PUID: 1000
       PGID: 1000
@@ -98,12 +98,6 @@ services:
       USER_BOOK_LIMIT: "2000"
     volumes:
       - ./storage:/app/storage
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18080/ >/dev/null"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
 ```
 
 启动命令：
@@ -113,6 +107,8 @@ docker compose up -d
 ```
 
 启动完成后，直接在浏览器打开 `http://<服务器IP>:18080` 即可使用。
+
+> 💡 **提示**：若在绿联、群晖等 NAS 环境中部署，因开机初期可能与系统内置服务产生 18080 端口占用冲突，建议将端口映射调整为自定义端口（如 `"28080:18080"`），并通过 `http://<服务器IP>:28080` 访问。
 
 > 🔒 **如何切换为公网多用户安全模式？**  
 > 若计划部署在公网环境，只需修改上述配置中的三处环境变量：
