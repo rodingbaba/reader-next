@@ -111,11 +111,11 @@ describe('browserCache cover versioning', () => {
     expect(getCoverMemoryCache(k2, 'ver-2')).toBe(v2)
   })
 
-  it('saveCoverSnapshots respects max 8 count, 80KB single cap, and 360KB total cap', async () => {
+  it('saveCoverSnapshots respects max 16 count, 110KB single cap, and 850KB total cap', async () => {
     const { saveCoverSnapshots, removeCoverCache } = await import('./browserCache')
 
-    // 构造 10 本书
-    const books = Array.from({ length: 10 }, (_, i) => ({
+    // 构造 18 本书
+    const books = Array.from({ length: 18 }, (_, i) => ({
       bookUrl: `snapshot-book-${i}`,
       coverUrl: `v-${i}`,
     }))
@@ -124,7 +124,7 @@ describe('browserCache cover versioning', () => {
     for (let i = 0; i < books.length; i++) {
       // book 0: 正常 (1KB)
       // book 1: 超大 (120KB，超过单张上限，应当被跳过)
-      // book 2..9: 正常 (1KB)
+      // book 2..17: 正常 (1KB)
       let content = 'A'.repeat(i === 1 ? 120 * 1024 : 1024)
       const dataUrl = `data:image/jpeg;base64,${content}`
       await saveCoverCache(books[i].bookUrl, dataUrl, books[i].coverUrl)
@@ -135,12 +135,12 @@ describe('browserCache cover versioning', () => {
     const raw = localStorage.getItem('reader_cover_snapshots')
     expect(raw).toBeTruthy()
     const saved = JSON.parse(raw!)
-    // 10 本中只截取前 8 本；其中 book 1 超过单张上限被过滤，所以剩下 7 本
-    expect(saved.length).toBe(7)
+    // 18 本中只截取前 16 本；其中 book 1 超过单张上限被过滤，所以剩下 15 本
+    expect(saved.length).toBe(15)
     expect(saved.some((s: any) => s.key === 'snapshot-book-1')).toBe(false)
     expect(saved.some((s: any) => s.key === 'snapshot-book-0')).toBe(true)
-    expect(saved.some((s: any) => s.key === 'snapshot-book-7')).toBe(true)
-    expect(saved.some((s: any) => s.key === 'snapshot-book-8')).toBe(false) // 超过第 8 本
+    expect(saved.some((s: any) => s.key === 'snapshot-book-15')).toBe(true)
+    expect(saved.some((s: any) => s.key === 'snapshot-book-16')).toBe(false) // 超过第 16 本
 
     // 验证 removeCoverCache 能彻底从快照与内存中抹除
     await removeCoverCache('snapshot-book-0')

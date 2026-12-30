@@ -508,9 +508,9 @@ export async function cleanupOrphanChapters(bookUrl: string, validChapterUrls: S
 }
 
 const COVER_SNAPSHOTS_KEY = 'reader_cover_snapshots'
-const MAX_SNAPSHOTS_COUNT = 8
+const MAX_SNAPSHOTS_COUNT = 16
 const MAX_SINGLE_SNAPSHOT_CHARS = 110 * 1024 // 单张 Base64 长度 <= 110KB (提供安全冗余，自适应压缩后通常在 30~55KB)
-const MAX_TOTAL_SNAPSHOTS_CHARS = 420 * 1024 // 快照总长度 <= 420KB
+const MAX_TOTAL_SNAPSHOTS_CHARS = 850 * 1024 // 快照总长度 <= 850KB (覆盖移动端 4 列书墙首屏 12~16 本)
 
 interface CoverSnapshotRecord {
   key: string
@@ -637,8 +637,8 @@ export function getCoverMemoryCache(key: string, expectedCoverUrl?: string): str
 }
 
 /**
- * 将书架前 8 本书的有效离线封面安全持久化到 localStorage 快照池中。
- * 具备单张 80KB、总包 360KB 硬限制及 QuotaExceededError 异常隔离。
+ * 将书架前 16 本书的有效离线封面安全持久化到 localStorage 快照池中（覆盖 4 列书墙首屏）。
+ * 具备单张 110KB、总包 850KB 硬限制及 QuotaExceededError 异常隔离。
  */
 export async function saveCoverSnapshots(
   books: Array<{ bookUrl: string; name?: string; customCoverUrl?: string; coverUrl?: string }>,

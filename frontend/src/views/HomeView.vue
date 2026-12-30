@@ -291,13 +291,13 @@
 
 <script setup lang="ts">
 defineOptions({ name: 'HomeView' })
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useBookshelfStore } from '../stores/bookshelf'
 import { useReaderStore } from '../stores/reader'
 import { useAppStore } from '../stores/app'
 import { uploadTxtBook, uploadEpubBook, uploadPdfBook, uploadMobiBook } from '../api/bookshelf'
-import { deleteBrowserBookCache } from '../utils/browserCache'
+import { deleteBrowserBookCache, saveCoverSnapshots } from '../utils/browserCache'
 import BookGrid from '../components/BookGrid.vue'
 import BookDetailModal from '../components/BookDetailModal.vue'
 import GroupSelectModal from '../components/bookshelf/GroupSelectModal.vue'
@@ -399,6 +399,18 @@ function handleSelectSort(sort: ShelfSortBy) {
     // ignore
   }
 }
+
+const topSnapshotSignature = computed(() =>
+  sortedBooks.value
+    .slice(0, 16)
+    .map((b) => `${b.bookUrl}|${b.customCoverUrl || b.coverUrl || ''}`)
+    .join('\n'),
+)
+
+watch(topSnapshotSignature, (sig) => {
+  if (!sig || sortedBooks.value.length === 0) return
+  void saveCoverSnapshots(sortedBooks.value)
+})
 
 function handleSelectLayout(layout: ShelfLayout) {
   if (isMobileViewport.value) {

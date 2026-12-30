@@ -26,10 +26,10 @@
               class="refresh-icon"
               :class="{ spinning: statsStore.loading }"
             >
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M21 12a9 9 0 0 0-15.55-6.2L3 8" />
               <path d="M3 3v5h5" />
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-              <path d="M16 21h5v-5" />
+              <path d="M3 12a9 9 0 0 0 15.55 6.2L21 16" />
+              <path d="M21 21v-5h-5" />
             </svg>
             <span class="refresh-btn-label">刷新数据</span>
           </button>
@@ -1943,8 +1943,8 @@ async function handleContinueRead(bookUrl: string) {
     padding: 0;
   }
   .refresh-icon {
-    width: 17px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
   }
   .refresh-btn-label {
     display: none;
