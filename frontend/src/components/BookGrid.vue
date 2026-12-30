@@ -1,5 +1,8 @@
 <template>
-  <div class="book-grid" :class="{ 'touch-sorting': touchDragState.started }">
+  <div
+    class="book-grid"
+    :class="[`layout-${effectiveLayout}`, { 'touch-sorting': touchDragState.started, 'is-search-grid': isSearch }]"
+  >
     <TransitionGroup name="card" tag="div" class="book-grid-list">
       <div
         v-for="item in displayItems"
@@ -13,7 +16,7 @@
           'is-touch-gap': sortable && touchDragState.started && isPlaceholder(item),
           'is-touch-sibling': sortable && touchDragState.started && !isPlaceholder(item),
         }"
-        :style="getItemStyle()"
+        :style="getItemStyle(item)"
         :draggable="sortable"
         @dragstart="!isPlaceholder(item) && handleDragStart(item)"
         @dragenter.prevent="!isPlaceholder(item) && handleDragEnter(item)"
@@ -29,6 +32,7 @@
         <BookCard
           v-else
           :book="item"
+          :layout="effectiveLayout"
           :edit-mode="editMode"
           :selected="selectedUrls?.has(item.bookUrl)"
           :is-search="isSearch"
@@ -50,6 +54,7 @@
     >
       <BookCard
         :book="draggedBook"
+        :layout="effectiveLayout"
         :edit-mode="editMode"
         :selected="selectedUrls?.has(draggedBook.bookUrl)"
         :is-search="isSearch"
@@ -76,11 +81,14 @@ import { computed, nextTick, ref } from 'vue'
 import BookCard from './BookCard.vue'
 import type { Book, SearchBook } from '../types'
 
+import type { ShelfLayout } from './bookshelf/ShelfLayoutMenu.vue'
+
 type DisplayItem = (Book | SearchBook) | { __placeholder: true }
 const PLACEHOLDER_KEY = '__drag-placeholder__'
 
 const props = defineProps<{
   books: (Book | SearchBook)[]
+  layout?: ShelfLayout
   editMode?: boolean
   selectedUrls?: Set<string>
   isSearch?: boolean
@@ -89,6 +97,8 @@ const props = defineProps<{
   sortable?: boolean
   showDeleteAction?: boolean
 }>()
+
+const effectiveLayout = computed<ShelfLayout>(() => (props.isSearch ? 'list' : props.layout || 'list'))
 
 const emit = defineEmits<{
   click: [book: Book | SearchBook]
@@ -459,8 +469,12 @@ function measureTouchDragMetrics(bookUrl: string, clientX?: number, clientY?: nu
   }
 }
 
-function getItemStyle() {
-  if (!(props.sortable && touchDragState.value.started)) return undefined
+function getItemStyle(item: DisplayItem) {
+  if (props.sortable && touchDragState.value.started && isPlaceholder(item) && touchDragMetrics.value.itemHeight > 0) {
+    return {
+      minHeight: `${touchDragMetrics.value.itemHeight}px`,
+    }
+  }
   return undefined
 }
 
@@ -512,6 +526,21 @@ const ghostStyle = computed(() => {
   padding: var(--space-4) 0;
 }
 
+.book-grid.layout-grid-3 .book-grid-list {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 20px 18px;
+}
+
+.book-grid.layout-grid-4 .book-grid-list {
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 16px 14px;
+}
+
+.book-grid.layout-minimal .book-grid-list {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 8px 14px;
+}
+
 .book-grid-item {
   min-width: 0;
   width: 100%;
@@ -519,6 +548,21 @@ const ghostStyle = computed(() => {
   height: 100%;
   transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
   transform-origin: center center;
+}
+
+.book-grid.layout-grid-3 .book-grid-item,
+.book-grid.layout-grid-4 .book-grid-item,
+.book-grid.layout-minimal .book-grid-item {
+  max-width: none;
+}
+
+.touch-gap-slot {
+  width: 100%;
+  height: 100%;
+  min-height: 72px;
+  border-radius: 10px;
+  border: 2px dashed rgba(212, 129, 42, 0.55);
+  background: rgba(212, 129, 42, 0.06);
 }
 
 .book-grid-item.drop-target :deep(.book-card) {
@@ -655,6 +699,30 @@ const ghostStyle = computed(() => {
 @media (max-width: 640px) {
   .book-grid-list {
     grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px 0 12px;
+  }
+
+  .book-grid.is-search-grid .book-grid-list {
+    gap: var(--space-3);
+  }
+
+  .book-grid.layout-grid-3 .book-grid-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 10px;
+    padding: 10px 0 14px;
+  }
+
+  .book-grid.layout-grid-4 .book-grid-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 11px 8px;
+    padding: 10px 0 14px;
+  }
+
+  .book-grid.layout-minimal .book-grid-list {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 4px 0 12px;
   }
 
   .book-grid-item {

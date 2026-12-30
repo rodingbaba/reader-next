@@ -1,7 +1,157 @@
 <template>
+  <!-- Minimal text-only compact row -->
   <div
-    class="book-card"
+    v-if="!isSearch && effectiveLayout === 'minimal'"
+    class="book-card layout-minimal"
     :class="{ 'edit-mode': editMode, 'selected': selected, 'dragging': dragging }"
+    @click="handleCardClick"
+  >
+    <div v-if="editMode" class="minimal-check" @click.stop="$emit('select', book)">
+      <div class="checkbox" :class="{ checked: selected }">
+        <svg v-if="selected" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="minimal-main">
+      <div class="minimal-top">
+        <div class="minimal-title-wrap">
+          <h3 class="minimal-name">{{ book.name }}</h3>
+          <span class="minimal-author">{{ book.author || '未知作者' }}</span>
+        </div>
+        <div class="minimal-right">
+          <span v-if="progressLabel" class="minimal-progress-tag">{{ progressLabel }}</span>
+          <span
+            v-if="showUnreadBadge"
+            class="minimal-unread-badge"
+          >
+            {{ unreadCount > 99 ? '99+' : unreadCount }}
+          </span>
+          <button
+            v-if="showAiEntry"
+            type="button"
+            class="minimal-ai-btn"
+            @click.stop="$emit('ai', book)"
+          >
+            AI
+          </button>
+          <button
+            v-if="!editMode"
+            type="button"
+            class="minimal-info-btn"
+            title="书籍详情"
+            aria-label="书籍详情"
+            @click.stop="$emit('info', book)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p class="minimal-sub">{{ minimalSubText }}</p>
+    </div>
+  </div>
+
+  <!-- Grid-3 / Grid-4 Cover Wall -->
+  <div
+    v-else-if="!isSearch && (effectiveLayout === 'grid-3' || effectiveLayout === 'grid-4')"
+    class="book-card"
+    :class="[`layout-${effectiveLayout}`, { 'edit-mode': editMode, 'selected': selected, 'dragging': dragging }]"
+    @click="handleCardClick"
+  >
+    <div class="card-cover grid-cover-box" @click.stop="handleGridCoverClick">
+      <button
+        v-if="showDeleteAction && !editMode"
+        class="card-delete-btn"
+        title="删除最近阅读"
+        @click.stop="$emit('delete', book)"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+      <img
+        v-if="coverSrc"
+        :src="coverSrc"
+        :alt="book.name"
+        class="cover-img"
+        loading="lazy"
+        @load="onCoverLoad"
+        @error="handleCoverError"
+      />
+      <div v-else class="cover-placeholder">
+        <span class="cover-title">{{ book.name }}</span>
+        <span v-if="effectiveLayout === 'grid-3'" class="cover-author">{{ book.author }}</span>
+      </div>
+
+      <!-- Unread badge -->
+      <div v-if="showUnreadBadge" class="unread-badge" :class="{ compact: effectiveLayout === 'grid-4' }">
+        {{ unreadCount > 99 ? '99+' : unreadCount }}
+      </div>
+
+      <!-- Grid-3 bottom progress pill -->
+      <div v-if="effectiveLayout === 'grid-3' && progressLabel && !editMode" class="cover-progress-pill">
+        {{ progressLabel }}
+      </div>
+
+      <!-- Grid detail trigger -->
+      <button
+        v-if="!editMode"
+        type="button"
+        class="cover-more-btn"
+        :class="{ compact: effectiveLayout === 'grid-4' }"
+        title="书籍详情"
+        aria-label="书籍详情"
+        @click.stop="$emit('info', book)"
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="6" cy="12" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="18" cy="12" r="2" />
+        </svg>
+      </button>
+
+      <!-- Selection overlay -->
+      <div v-if="editMode" class="selection-overlay">
+        <div class="checkbox" :class="{ checked: selected }">
+          <svg v-if="selected" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-card-info">
+      <h3 class="grid-book-name">{{ book.name }}</h3>
+      <div v-if="effectiveLayout === 'grid-3'" class="grid-book-meta">
+        <span class="grid-book-author">{{ book.author || '未知作者' }}</span>
+        <button
+          v-if="showAiEntry"
+          type="button"
+          class="grid-ai-chip"
+          @click.stop="$emit('ai', book)"
+        >
+          AI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Default / Refined List Card (also used for search results) -->
+  <div
+    v-else
+    class="book-card"
+    :class="{
+      'layout-list': !isSearch,
+      'is-search-card': isSearch,
+      'edit-mode': editMode,
+      'selected': selected,
+      'dragging': dragging,
+    }"
     @click="handleCardClick"
   >
     <!-- Cover -->
@@ -31,7 +181,7 @@
       </div>
 
       <!-- Unread badge -->
-      <div v-if="appStore.enabledUnreadBadgeBooks.includes(book.bookUrl) && unreadCount > 0 && !editMode" class="unread-badge">
+      <div v-if="showUnreadBadge" class="unread-badge">
         {{ unreadCount > 99 ? '99+' : unreadCount }}
       </div>
 
@@ -54,6 +204,10 @@
             <span class="book-author">{{ book.author || '未知作者' }}</span>
             <span v-if="asBook.totalChapterNum" class="meta-dot">·</span>
             <span v-if="asBook.totalChapterNum" class="book-chapters">共{{ asBook.totalChapterNum }}章</span>
+            <template v-if="!isSearch && progressLabel">
+              <span class="meta-dot">·</span>
+              <span class="book-progress-pct">{{ progressLabel }}</span>
+            </template>
           </div>
         </div>
         <button
@@ -101,17 +255,21 @@ import { getCoverUrl } from '../api/bookshelf'
 import { getCoverCache, cacheCoverFromUrl, getCoverMemoryCache } from '../utils/browserCache'
 import { appLog } from '../utils/appLogger'
 import type { Book, SearchBook } from '../types'
+import type { ShelfLayout } from './bookshelf/ShelfLayoutMenu.vue'
 import { useAppStore } from '../stores/app'
 const appStore = useAppStore()
 
 const props = defineProps<{
   book: Book | SearchBook
+  layout?: ShelfLayout
   editMode?: boolean
   selected?: boolean
   isSearch?: boolean
   dragging?: boolean
   showDeleteAction?: boolean
 }>()
+
+const effectiveLayout = computed<ShelfLayout>(() => (props.isSearch ? 'list' : props.layout || 'list'))
 
 const emit = defineEmits<{
   click: [book: Book | SearchBook]
@@ -140,6 +298,14 @@ function handleCoverClick() {
   } else {
     emit('info', props.book)
   }
+}
+
+function handleGridCoverClick() {
+  if (props.editMode) {
+    emit('select', props.book)
+    return
+  }
+  emit('click', props.book)
 }
 
 function getTargetCoverVersion(): string {
@@ -285,6 +451,36 @@ const unreadCount = computed(() => {
   const b = props.book as Book
   if (!b.totalChapterNum || b.durChapterIndex === undefined) return 0
   return Math.max(0, b.totalChapterNum - 1 - b.durChapterIndex)
+})
+
+const showUnreadBadge = computed(() => {
+  return appStore.enabledUnreadBadgeBooks.includes(props.book.bookUrl) && unreadCount.value > 0 && !props.editMode
+})
+
+const progressPercent = computed<number | null>(() => {
+  const b = props.book as Book
+  if (!b.totalChapterNum || b.totalChapterNum <= 0 || b.durChapterIndex === undefined) return null
+  return Math.min(100, Math.max(0, Math.round(((b.durChapterIndex + 1) / b.totalChapterNum) * 100)))
+})
+
+const progressLabel = computed(() => {
+  if (progressPercent.value === null) return ''
+  const b = props.book as Book
+  if (b.totalChapterNum && b.durChapterIndex !== undefined && b.durChapterIndex >= b.totalChapterNum - 1) {
+    return '已读完'
+  }
+  return `${progressPercent.value}%`
+})
+
+const minimalSubText = computed(() => {
+  const parts: string[] = []
+  if (asBook.value.durChapterTitle) {
+    parts.push(`读至 ${asBook.value.durChapterTitle}`)
+  }
+  if (latestChapterText.value) {
+    parts.push(`最新 ${latestChapterText.value}`)
+  }
+  return parts.join(' · ') || '点击开始阅读'
 })
 
 const latestChapterText = computed(() => {
@@ -728,30 +924,421 @@ const showAiEntry = computed(() => {
   transform: scale(0.98);
 }
 
+.book-progress-pct {
+  color: var(--color-primary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* ─── Grid-3 / Grid-4 Cover Wall ─── */
+.book-card.layout-grid-3,
+.book-card.layout-grid-4 {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.book-card.layout-grid-3::before,
+.book-card.layout-grid-4::before {
+  display: none;
+}
+
+.book-card.layout-grid-3:hover,
+.book-card.layout-grid-4:hover {
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.book-card.layout-grid-3.selected,
+.book-card.layout-grid-4.selected {
+  background: transparent;
+  border-color: transparent;
+}
+
+.book-card.layout-grid-3.selected .grid-cover-box,
+.book-card.layout-grid-4.selected .grid-cover-box {
+  box-shadow:
+    0 0 0 2.5px var(--color-primary),
+    0 8px 18px rgba(212, 129, 42, 0.22);
+}
+
+.grid-cover-box {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  box-shadow:
+    0 7px 16px rgba(48, 35, 20, 0.14),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast);
+}
+
+.book-card.layout-grid-4 .grid-cover-box {
+  border-radius: 6px;
+}
+
+.book-card.layout-grid-3:hover .grid-cover-box,
+.book-card.layout-grid-4:hover .grid-cover-box {
+  transform: translateY(-2px);
+  box-shadow:
+    0 11px 22px rgba(48, 35, 20, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+
+.unread-badge.compact {
+  top: 5px;
+  right: 5px;
+  font-size: 9px;
+  padding: 1px 5px;
+  min-width: 15px;
+  line-height: 13px;
+}
+
+.cover-progress-pill {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(16, 16, 18, 0.56);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.cover-more-btn {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 16, 18, 0.46);
+  color: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background var(--duration-fast), transform var(--duration-fast);
+}
+
+.cover-more-btn.compact {
+  width: 20px;
+  height: 20px;
+  right: 4px;
+  bottom: 4px;
+}
+
+.cover-more-btn:hover {
+  background: rgba(16, 16, 18, 0.72);
+  transform: scale(1.06);
+}
+
+.cover-more-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cover-more-btn.compact svg {
+  width: 11px;
+  height: 11px;
+}
+
+.grid-card-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.grid-book-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.book-card.layout-grid-4 .grid-book-name {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.grid-book-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.grid-book-author {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.grid-ai-chip {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* ─── Minimal Text-Only Compact Row ─── */
+.book-card.layout-minimal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-light);
+  background: var(--color-bg-elevated);
+}
+
+.book-card.layout-minimal::before {
+  display: none;
+}
+
+.book-card.layout-minimal:hover {
+  transform: none;
+  box-shadow: var(--shadow-xs);
+}
+
+.minimal-check {
+  flex-shrink: 0;
+}
+
+.minimal-check .checkbox {
+  width: 20px;
+  height: 20px;
+  border-color: var(--color-border);
+  background: var(--color-bg-sunken);
+}
+
+.minimal-check .checkbox.checked {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.minimal-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.minimal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.minimal-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.minimal-name {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.minimal-author {
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.minimal-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.minimal-progress-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.minimal-unread-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+.minimal-ai-btn {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.minimal-info-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-tertiary);
+}
+
+.minimal-info-btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.minimal-info-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.minimal-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .book-card.layout-list {
+    grid-template-columns: 74px minmax(0, 1fr);
+    gap: 13px;
+    min-height: 124px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border-color: transparent;
+    background: var(--color-bg-elevated);
+    box-shadow: 0 1px 4px rgba(39, 32, 22, 0.05);
+  }
+
+  .book-card.layout-list .card-cover {
+    width: 74px;
+    height: 100px;
+    border-radius: 7px;
+    box-shadow: 0 5px 12px rgba(48, 35, 20, 0.14);
+  }
+
+  .book-card.layout-list .card-info {
+    gap: 7px;
+    padding: 2px 0;
+  }
+
+  .book-card.layout-list .book-name {
+    font-size: 16px;
+    -webkit-line-clamp: 1;
+  }
+
+  .book-card.layout-list .book-meta {
+    margin-top: 3px;
+    min-height: 18px;
+    font-size: 12.5px;
+  }
+
+  .book-card.layout-list .chapter-lines {
+    gap: 4px;
+    min-height: 0;
+  }
+
+  .book-card.layout-list .book-progress,
+  .book-card.layout-list .book-latest {
+    font-size: 12.5px;
+  }
+
+  .book-card.layout-list .ai-entry-btn {
+    min-height: 26px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .book-card.layout-minimal {
+    border: none;
+    border-bottom: 1px solid var(--color-divider);
+    border-radius: 0;
+    background: transparent;
+    padding: 10px 2px;
+  }
+
+  .book-card.layout-minimal.selected {
+    background: var(--color-primary-bg);
+    border-radius: 8px;
+    padding: 10px 8px;
+  }
+}
+
 @media (max-width: 520px) {
-  .book-card {
+  .book-card.is-search-card {
     grid-template-columns: 76px minmax(0, 1fr);
     gap: 13px;
     padding: 12px;
   }
 
-  .card-cover {
+  .book-card.is-search-card .card-cover {
     width: 76px;
     height: 106px;
   }
 
-  .book-name {
+  .book-card.is-search-card .book-name {
     font-size: 15px;
   }
 
   .card-footer {
     gap: 7px;
-  }
-
-  .ai-entry-btn {
-    min-height: 30px;
-    padding: 0 11px;
-    font-size: 12px;
   }
 }
 </style>

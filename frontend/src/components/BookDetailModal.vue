@@ -16,9 +16,9 @@
           <div class="book-header">
             <div
               class="book-cover-lg"
-              :class="{ uploading: uploadingCover }"
-              @click="triggerCoverUpload"
-              title="点击更换封面"
+              :class="{ uploading: uploadingCover, readonly: !isInShelf }"
+              @click="isInShelf && triggerCoverUpload()"
+              :title="isInShelf ? '点击更换封面' : book.name"
             >
               <img
                 v-if="coverSrc"
@@ -29,22 +29,28 @@
               <div v-else class="cover-placeholder-lg">
                 <span>{{ book.name }}</span>
               </div>
-              <div class="cover-upload-overlay">
-                <div v-if="uploadingCover" class="spinner-sm"></div>
-                <template v-else>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="camera-icon">
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                    <circle cx="12" cy="13" r="4" />
-                  </svg>
-                  <span class="upload-tip">更换封面</span>
-                </template>
+              <div v-if="isInShelf && uploadingCover" class="cover-upload-overlay">
+                <div class="spinner-sm"></div>
               </div>
+              <div v-else-if="isInShelf" class="cover-upload-overlay">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="camera-icon">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span class="upload-tip">更换封面</span>
+              </div>
+              <span v-if="isInShelf && !uploadingCover" class="cover-edit-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </span>
             </div>
 
             <div class="book-header-info">
               <div v-if="!isEditingInfo" class="title-row">
                 <h2>{{ book.name }}</h2>
-                <button class="edit-btn" @click="startEditingInfo">
+                <button v-if="isInShelf" class="edit-btn" @click="startEditingInfo">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
                   </svg>
@@ -121,7 +127,7 @@
           </div>
 
           <!-- Settings -->
-          <div class="book-settings" v-if="book">
+          <div class="book-settings" v-if="book && isInShelf">
             <div class="setting-item">
               <span class="setting-title">显示未读红点</span>
               <label class="switch">
@@ -147,7 +153,22 @@
               </svg>
               {{ (book as Book).durChapterIndex ? '继续阅读' : '开始阅读' }}
             </button>
-            <button v-if="appStore.enabledAiPanelBooks.includes((book as Book).bookUrl)" class="action-btn" @click="openAiBook">
+            <button
+              v-if="showShelfAction"
+              class="action-btn"
+              :class="{ 'in-shelf': isInShelf }"
+              :disabled="isInShelf || addingToShelf"
+              @click="handleAddToShelf"
+            >
+              <svg v-if="isInShelf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="17" height="17">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {{ isInShelf ? '已在书架' : (addingToShelf ? '加入中...' : '加入书架') }}
+            </button>
+            <button v-if="isInShelf && appStore.enabledAiPanelBooks.includes((book as Book).bookUrl)" class="action-btn" @click="openAiBook">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
                 <path d="M12 2v4" />
                 <path d="M12 18v4" />
@@ -188,12 +209,36 @@ const shelfStore = useBookshelfStore()
 const props = defineProps<{
   modelValue: boolean
   book: Book | SearchBook | null
+  showShelfAction?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'update:book': [book: Book | SearchBook]
+  addedToShelf: [book: Book | SearchBook]
 }>()
+
+const isInShelf = computed(() => {
+  if (!props.book?.bookUrl) return false
+  return shelfStore.books.some((b) => b.bookUrl === props.book!.bookUrl)
+})
+
+const addingToShelf = ref(false)
+
+async function handleAddToShelf() {
+  if (!props.book || isInShelf.value || addingToShelf.value) return
+  addingToShelf.value = true
+  try {
+    await saveBook({ ...props.book })
+    await shelfStore.fetchBooks().catch(() => undefined)
+    emit('addedToShelf', props.book)
+    appStore.showToast(`"${props.book.name}" 已加入书架`, 'success')
+  } catch (e: unknown) {
+    appStore.showToast((e as Error).message || '加入书架失败', 'error')
+  } finally {
+    addingToShelf.value = false
+  }
+}
 
 const router = useRouter()
 const readerStore = useReaderStore()
@@ -479,6 +524,17 @@ function openAiBook() {
   cursor: pointer;
 }
 
+.book-cover-lg.readonly {
+  cursor: default;
+}
+
+.action-btn.in-shelf {
+  color: var(--color-text-tertiary);
+  background: var(--color-bg-sunken);
+  border-color: transparent;
+  cursor: default;
+}
+
 .cover-upload-overlay {
   position: absolute;
   inset: 0;
@@ -497,9 +553,36 @@ function openAiBook() {
   pointer-events: none;
 }
 
-.book-cover-lg:hover .cover-upload-overlay,
 .book-cover-lg.uploading .cover-upload-overlay {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .book-cover-lg:hover .cover-upload-overlay {
+    opacity: 1;
+  }
+}
+
+.cover-edit-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
+  background: rgba(16, 16, 18, 0.55);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.cover-edit-badge svg {
+  width: 13px;
+  height: 13px;
 }
 
 .camera-icon {

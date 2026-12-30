@@ -30,60 +30,133 @@
               </svg>
               <span class="shelf-btn-label">取消全选</span>
             </button>
+            <button
+              class="shelf-btn active"
+              type="button"
+              title="完成"
+              aria-label="完成"
+              @click="toggleEditMode"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span class="shelf-btn-label">完成</span>
+            </button>
           </template>
-          <button class="shelf-btn" type="button" title="上传书籍" aria-label="上传书籍" @click="triggerTxtUpload" :disabled="txtUploading">
-            <svg v-if="!txtUploading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 3v12" />
-              <path d="m7 8 5-5 5 5" />
-              <path d="M5 21h14" />
-            </svg>
-            <svg v-else class="spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12a9 9 0 0 0-15.55-6.2L3 8" />
-              <path d="M3 3v5h5" />
-            </svg>
-            <span class="shelf-btn-label">{{ txtUploading ? '上传中' : '上传书籍' }}</span>
-          </button>
-          <button class="shelf-btn" type="button" title="刷新书架" aria-label="刷新书架" @click="handleRefreshBooks" :disabled="shelfStore.refreshing">
-            <svg :class="{ spinning: shelfStore.refreshing }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12a9 9 0 0 0-15.55-6.2L3 8" />
-              <path d="M3 3v5h5" />
-              <path d="M3 12a9 9 0 0 0 15.55 6.2L21 16" />
-              <path d="M21 21v-5h-5" />
-            </svg>
-            <span class="shelf-btn-label">{{ shelfStore.refreshing ? '刷新中' : '刷新书架' }}</span>
-          </button>
-          <button class="shelf-btn" type="button" title="分组管理" aria-label="分组管理" @click="showGroupManager = true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 7h6l2 2h8v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
-              <path d="M8 13h8" />
-            </svg>
-            <span class="shelf-btn-label">分组管理</span>
-          </button>
-          <button class="shelf-btn" type="button" title="缓存管理" aria-label="缓存管理" @click="showCacheManager = true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <ellipse cx="12" cy="5" rx="8" ry="3" />
-              <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
-              <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
-            </svg>
-            <span class="shelf-btn-label">缓存管理</span>
-          </button>
-          <button
-            class="shelf-btn"
-            type="button"
-            :class="{ active: shelfStore.editMode }"
-            :title="shelfStore.editMode ? '完成' : '编辑'"
-            :aria-label="shelfStore.editMode ? '完成' : '编辑'"
-            @click="toggleEditMode"
-          >
-            <svg v-if="shelfStore.editMode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            <span class="shelf-btn-label">{{ shelfStore.editMode ? '完成' : '编辑' }}</span>
-          </button>
+
+          <template v-else>
+            <!-- Layout switcher (both mobile & desktop) -->
+            <button
+              class="shelf-btn"
+              type="button"
+              title="切换书架布局"
+              aria-label="切换书架布局"
+              @click="showLayoutMenu = true"
+            >
+              <svg v-if="activeLayout === 'list'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="5" height="7" rx="1" />
+                <line x1="11" y1="6.5" x2="21" y2="6.5" />
+                <line x1="11" y1="9.5" x2="18" y2="9.5" />
+                <rect x="3" y="13" width="5" height="7" rx="1" />
+                <line x1="11" y1="15.5" x2="21" y2="15.5" />
+                <line x1="11" y1="18.5" x2="17" y2="18.5" />
+              </svg>
+              <svg v-else-if="activeLayout === 'grid-3'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="4.5" height="7" rx="1" />
+                <rect x="9.75" y="4" width="4.5" height="7" rx="1" />
+                <rect x="16.5" y="4" width="4.5" height="7" rx="1" />
+                <rect x="3" y="13.5" width="4.5" height="7" rx="1" />
+                <rect x="9.75" y="13.5" width="4.5" height="7" rx="1" />
+                <rect x="16.5" y="13.5" width="4.5" height="7" rx="1" />
+              </svg>
+              <svg v-else-if="activeLayout === 'grid-4'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="2.5" y="4" width="3.5" height="6.5" rx="0.8" />
+                <rect x="7.8" y="4" width="3.5" height="6.5" rx="0.8" />
+                <rect x="13.1" y="4" width="3.5" height="6.5" rx="0.8" />
+                <rect x="18.4" y="4" width="3.5" height="6.5" rx="0.8" />
+                <rect x="2.5" y="13.5" width="3.5" height="6.5" rx="0.8" />
+                <rect x="7.8" y="13.5" width="3.5" height="6.5" rx="0.8" />
+                <rect x="13.1" y="13.5" width="3.5" height="6.5" rx="0.8" />
+                <rect x="18.4" y="13.5" width="3.5" height="6.5" rx="0.8" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="10.5" x2="15" y2="10.5" />
+                <line x1="4" y1="15" x2="20" y2="15" />
+                <line x1="4" y1="19" x2="14" y2="19" />
+              </svg>
+              <span class="shelf-btn-label">布局</span>
+            </button>
+
+            <!-- Refresh (both mobile & desktop) -->
+            <button class="shelf-btn" type="button" title="刷新书架" aria-label="刷新书架" @click="handleRefreshBooks" :disabled="shelfStore.refreshing">
+              <svg :class="{ spinning: shelfStore.refreshing }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 0 0-15.55-6.2L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 15.55 6.2L21 16" />
+                <path d="M21 21v-5h-5" />
+              </svg>
+              <span class="shelf-btn-label">{{ shelfStore.refreshing ? '刷新中' : '刷新书架' }}</span>
+            </button>
+
+            <!-- Desktop-only expanded actions -->
+            <button class="shelf-btn desktop-only-btn" type="button" title="上传书籍" aria-label="上传书籍" @click="triggerTxtUpload" :disabled="txtUploading">
+              <svg v-if="!txtUploading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3v12" />
+                <path d="m7 8 5-5 5 5" />
+                <path d="M5 21h14" />
+              </svg>
+              <svg v-else class="spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 0 0-15.55-6.2L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              <span class="shelf-btn-label">{{ txtUploading ? '上传中' : '上传书籍' }}</span>
+            </button>
+            <button class="shelf-btn desktop-only-btn" type="button" title="分组管理" aria-label="分组管理" @click="showGroupManager = true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7h6l2 2h8v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+                <path d="M8 13h8" />
+              </svg>
+              <span class="shelf-btn-label">分组管理</span>
+            </button>
+            <button class="shelf-btn desktop-only-btn" type="button" title="缓存管理" aria-label="缓存管理" @click="showCacheManager = true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <ellipse cx="12" cy="5" rx="8" ry="3" />
+                <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+                <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+              </svg>
+              <span class="shelf-btn-label">缓存管理</span>
+            </button>
+            <button
+              class="shelf-btn desktop-only-btn"
+              type="button"
+              title="编辑"
+              aria-label="编辑"
+              @click="toggleEditMode"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span class="shelf-btn-label">编辑</span>
+            </button>
+
+            <!-- Mobile-only More button -->
+            <button
+              class="shelf-btn mobile-only-btn"
+              type="button"
+              title="更多操作"
+              aria-label="更多操作"
+              @click="showMoreMenu = true"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+              <span class="shelf-btn-label">更多</span>
+            </button>
+          </template>
         </div>
       </div>
 
@@ -114,7 +187,7 @@
         @change="handleTxtFileChange"
       />
 
-      <!-- Group Tabs -->
+      <!-- Group Tabs & Sort Trigger -->
       <div class="group-tabs">
         <div class="tabs-scroll">
           <button
@@ -127,23 +200,39 @@
             {{ group.groupName }}
           </button>
         </div>
+        <button
+          type="button"
+          class="sort-trigger-btn"
+          :title="`排序：${sortLabel}`"
+          :aria-label="`排序：${sortLabel}`"
+          @click="showSortMenu = true"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 6h10" />
+            <path d="M3 12h7" />
+            <path d="M3 18h10" />
+            <path d="m16 14 3 4 3-4" />
+            <path d="M19 6v12" />
+          </svg>
+          <span class="sort-trigger-label">{{ sortLabel }}</span>
+        </button>
       </div>
 
       <!-- Book Grid -->
       <div class="shelf-grid-wrapper">
         <BookGrid
-          :books="shelfStore.filteredBooks"
+          :books="sortedBooks"
+          :layout="activeLayout"
           :edit-mode="shelfStore.editMode"
           :selected-urls="shelfStore.selectedBookUrls"
           :loading="shelfStore.loading"
-          :sortable="!shelfStore.editMode && !shelfStore.loading && !shelfStore.sorting && !shelfStore.isSearchMode"
+          :sortable="false"
           empty-text="书架空空如也，搜索添加新书吧"
-        @click="handleBookClick"
-        @info="handleBookInfo"
-        @delete="handleDeleteBook"
-        @ai="handleBookAi"
-        @select="shelfStore.toggleSelection($event.bookUrl)"
-        @reorder="handleReorderBooks"
+          @click="handleBookClick"
+          @info="handleBookInfo"
+          @delete="handleDeleteBook"
+          @ai="handleBookAi"
+          @select="shelfStore.toggleSelection($event.bookUrl)"
         />
       </div>
 
@@ -181,12 +270,28 @@
     <GroupManagerModal v-model="showGroupManager" />
 
     <CacheLibraryModal v-model="showCacheManager" />
+
+    <!-- Shelf Layout, Sort & Mobile More Menu -->
+    <ShelfLayoutMenu
+      v-model:layout-open="showLayoutMenu"
+      v-model:sort-open="showSortMenu"
+      v-model:more-open="showMoreMenu"
+      :current-layout="activeLayout"
+      :current-sort="shelfSortBy"
+      :uploading="txtUploading"
+      @select-layout="handleSelectLayout"
+      @select-sort="handleSelectSort"
+      @edit="toggleEditMode"
+      @upload="triggerTxtUpload"
+      @groups="showGroupManager = true"
+      @cache="showCacheManager = true"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 defineOptions({ name: 'HomeView' })
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useBookshelfStore } from '../stores/bookshelf'
 import { useReaderStore } from '../stores/reader'
@@ -197,9 +302,36 @@ import BookGrid from '../components/BookGrid.vue'
 import BookDetailModal from '../components/BookDetailModal.vue'
 import GroupSelectModal from '../components/bookshelf/GroupSelectModal.vue'
 import GroupManagerModal from '../components/bookshelf/GroupManagerModal.vue'
+import ShelfLayoutMenu, { type ShelfLayout, type ShelfSortBy } from '../components/bookshelf/ShelfLayoutMenu.vue'
 import SearchResults from '../components/SearchResults.vue'
 import CacheLibraryModal from '../components/CacheLibraryModal.vue'
 import type { Book, SearchBook } from '../types'
+
+const SHELF_LAYOUT_MOBILE_KEY = 'reader_shelf_layout_mobile'
+const SHELF_LAYOUT_DESKTOP_KEY = 'reader_shelf_layout_desktop'
+const SHELF_SORT_KEY = 'reader_shelf_sort_by'
+const VALID_LAYOUTS: ShelfLayout[] = ['list', 'grid-3', 'grid-4', 'minimal']
+const VALID_SORTS: ShelfSortBy[] = ['recent', 'updated', 'name']
+
+function loadShelfLayout(key: string): ShelfLayout {
+  try {
+    const val = localStorage.getItem(key) as ShelfLayout | null
+    if (val && VALID_LAYOUTS.includes(val)) return val
+  } catch {
+    // ignore
+  }
+  return 'list'
+}
+
+function loadShelfSort(): ShelfSortBy {
+  try {
+    const val = localStorage.getItem(SHELF_SORT_KEY) as ShelfSortBy | null
+    if (val && VALID_SORTS.includes(val)) return val
+  } catch {
+    // ignore
+  }
+  return 'recent'
+}
 
 const router = useRouter()
 const shelfStore = useBookshelfStore()
@@ -210,6 +342,85 @@ const showDetail = ref(false)
 const showGroupSelect = ref(false)
 const showGroupManager = ref(false)
 const showCacheManager = ref(false)
+const showLayoutMenu = ref(false)
+const showSortMenu = ref(false)
+const showMoreMenu = ref(false)
+
+const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth <= 640 : false)
+const mobileLayout = ref<ShelfLayout>(loadShelfLayout(SHELF_LAYOUT_MOBILE_KEY))
+const desktopLayout = ref<ShelfLayout>(loadShelfLayout(SHELF_LAYOUT_DESKTOP_KEY))
+const shelfSortBy = ref<ShelfSortBy>(loadShelfSort())
+
+const activeLayout = computed<ShelfLayout>(() =>
+  isMobileViewport.value ? mobileLayout.value : desktopLayout.value,
+)
+
+const sortLabel = computed(() => {
+  if (shelfSortBy.value === 'updated') return '最近更新'
+  if (shelfSortBy.value === 'name') return '书名'
+  return '最近阅读'
+})
+
+function getUnreadCount(book: Book): number {
+  if (!book.totalChapterNum || book.durChapterIndex === undefined) return 0
+  return Math.max(0, book.totalChapterNum - 1 - book.durChapterIndex)
+}
+
+function getUpdateTimestamp(book: Book): number {
+  if (book.lastCheckTime && book.lastCheckTime > 0) return book.lastCheckTime
+  if (book.updateTime) {
+    const parsed = Date.parse(book.updateTime)
+    if (!Number.isNaN(parsed)) return parsed
+  }
+  return book.durChapterTime || 0
+}
+
+const sortedBooks = computed(() => {
+  const list = shelfStore.filteredBooks.slice()
+  if (shelfSortBy.value === 'name') {
+    return list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hans-CN'))
+  }
+  if (shelfSortBy.value === 'updated') {
+    return list.sort((a, b) => {
+      const unreadDiff = getUnreadCount(b) - getUnreadCount(a)
+      if (unreadDiff !== 0) return unreadDiff
+      return getUpdateTimestamp(b) - getUpdateTimestamp(a)
+    })
+  }
+  // 'recent': 按最近阅读时间降序，时间相同保留原书架顺序
+  return list.sort((a, b) => (b.durChapterTime || 0) - (a.durChapterTime || 0))
+})
+
+function handleSelectSort(sort: ShelfSortBy) {
+  shelfSortBy.value = sort
+  try {
+    localStorage.setItem(SHELF_SORT_KEY, sort)
+  } catch {
+    // ignore
+  }
+}
+
+function handleSelectLayout(layout: ShelfLayout) {
+  if (isMobileViewport.value) {
+    mobileLayout.value = layout
+    try {
+      localStorage.setItem(SHELF_LAYOUT_MOBILE_KEY, layout)
+    } catch {
+      // ignore
+    }
+  } else {
+    desktopLayout.value = layout
+    try {
+      localStorage.setItem(SHELF_LAYOUT_DESKTOP_KEY, layout)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function handleViewportResize() {
+  isMobileViewport.value = window.innerWidth <= 640
+}
 const selectedBook = ref<Book | SearchBook | null>(null)
 const openingBookUrl = ref('')
 const txtFileInputRef = ref<HTMLInputElement | null>(null)
@@ -236,6 +447,7 @@ const uploadPhaseText = computed(() => {
 })
 
 onMounted(() => {
+  window.addEventListener('resize', handleViewportResize)
   // 后台静默刷新用户信息，不阻塞书架的本地即刻渲染
   void appStore.fetchUserInfo().catch(() => undefined)
   // 书架优先从本地持久化秒出展示，后台静默拉取远端
@@ -243,6 +455,10 @@ onMounted(() => {
     shelfStore.fetchBooks().catch(() => undefined),
     shelfStore.fetchGroups().catch(() => undefined),
   ])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleViewportResize)
 })
 
 function triggerTxtUpload() {
@@ -377,13 +593,6 @@ async function handleSetGroup(groupId: number) {
     appStore.showToast(e.message, 'error')
   }
 }
-async function handleReorderBooks(payload: { draggedUrl: string; targetUrl: string }) {
-  try {
-    await shelfStore.reorderBooks(payload.draggedUrl, payload.targetUrl)
-  } catch (e: any) {
-    appStore.showToast(e.message || '排序失败', 'error')
-  }
-}
 
 async function handleRefreshBooks() {
   try {
@@ -460,14 +669,19 @@ async function handleRefreshBooks() {
   justify-content: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-text-secondary);
-  border: 1px solid var(--color-border);
+  background: var(--color-bg-sunken);
+  border: none;
   transition: all var(--duration-fast);
-  min-height: 38px;
+  min-height: 36px;
   white-space: nowrap;
+}
+
+.mobile-only-btn {
+  display: none;
 }
 
 .shelf-btn:disabled {
@@ -482,14 +696,13 @@ async function handleRefreshBooks() {
 }
 
 .shelf-btn:hover {
-  background: var(--color-bg-hover);
+  background: var(--color-bg-active);
   color: var(--color-text);
 }
 
 .shelf-btn.active {
   background: var(--color-primary);
   color: white;
-  border-color: var(--color-primary);
 }
 
 .shelf-btn .spinning {
@@ -502,16 +715,50 @@ async function handleRefreshBooks() {
 }
 
 .group-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   border-bottom: 2px solid var(--color-border-light);
   margin-bottom: var(--space-2);
 }
 
 .tabs-scroll {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 0;
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+.sort-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  margin-bottom: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.sort-trigger-btn:hover {
+  background: var(--color-bg-active);
+  color: var(--color-primary);
+}
+
+.sort-trigger-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .tabs-scroll::-webkit-scrollbar {
@@ -691,39 +938,57 @@ async function handleRefreshBooks() {
   .shelf-header {
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-5) 0 var(--space-3);
+    padding: var(--space-4) 0 var(--space-2);
   }
 
   .shelf-title {
     flex: 0 0 auto;
-    font-size: var(--text-2xl);
+    font-size: 21px;
   }
 
   .shelf-actions {
     flex: 1 1 auto;
     justify-content: flex-end;
+    gap: 8px;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
   }
 
-  .shelf-actions::-webkit-scrollbar {
+  .desktop-only-btn {
     display: none;
   }
 
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+
   .shelf-btn {
-    width: 42px;
-    min-width: 42px;
-    height: 42px;
-    min-height: 42px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
     padding: 0;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-full);
   }
 
   .shelf-btn svg {
-    width: 19px;
-    height: 19px;
+    width: 18px;
+    height: 18px;
+  }
+
+  .sort-trigger-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sort-trigger-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .sort-trigger-label {
+    display: none;
   }
 
   .shelf-btn-label {

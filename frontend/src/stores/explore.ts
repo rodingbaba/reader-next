@@ -31,6 +31,34 @@ export interface CategoryCacheItem {
 }
 
 const EXPLORE_CACHE_STORAGE_PREFIX = 'reader_explore_cache_v1_'
+const EXPLORE_LAST_SELECTION_KEY = 'reader_explore_last_selection_v1'
+
+function loadLastSelection(): { sourceUrl: string; categoryUrl: string } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(EXPLORE_LAST_SELECTION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<{ sourceUrl: string; categoryUrl: string }>
+    if (typeof parsed.sourceUrl === 'string' && parsed.sourceUrl) {
+      return {
+        sourceUrl: parsed.sourceUrl,
+        categoryUrl: typeof parsed.categoryUrl === 'string' ? parsed.categoryUrl : '',
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function saveLastSelection(sourceUrl: string, categoryUrl: string) {
+  try {
+    if (typeof localStorage === 'undefined' || !sourceUrl) return
+    localStorage.setItem(EXPLORE_LAST_SELECTION_KEY, JSON.stringify({ sourceUrl, categoryUrl }))
+  } catch {
+    // ignore
+  }
+}
 
 function getCacheKey(sourceUrl: string, categoryUrl: string): string {
   return `${sourceUrl}::${categoryUrl}`
@@ -135,7 +163,31 @@ export const useExploreStore = defineStore('explore', () => {
       return
     }
 
-    if (!activeSourceUrl.value || isGlobalMode.value) {
+    // 若当前已有选中书源且已有内容，保持静止不重复刷新
+    if (activeSourceUrl.value && activeCategoryUrl.value && books.value.length > 0) {
+      const stillValid = isGlobalMode.value || exploreSources.value.some((s) => s.bookSourceUrl === activeSourceUrl.value)
+      if (stillValid) return
+    }
+
+    if (!activeSourceUrl.value) {
+      const saved = loadLastSelection()
+      if (saved) {
+        const savedValid =
+          saved.sourceUrl === GLOBAL_EXPLORE_SOURCE_URL ||
+          exploreSources.value.some((s) => s.bookSourceUrl === saved.sourceUrl)
+        if (savedValid) {
+          if (saved.categoryUrl) {
+            activeCategoryUrl.value = saved.categoryUrl
+          }
+          await setSource(saved.sourceUrl)
+          return
+        }
+      }
+      await setSource(GLOBAL_EXPLORE_SOURCE_URL)
+      return
+    }
+
+    if (isGlobalMode.value) {
       await setSource(GLOBAL_EXPLORE_SOURCE_URL)
       return
     }
@@ -153,17 +205,24 @@ export const useExploreStore = defineStore('explore', () => {
     if (!categories.value.some((category) => category.url === activeCategoryUrl.value)) {
       const firstCategoryUrl = getInitialExploreCategoryUrl(categories.value)
       if (firstCategoryUrl) {
-        setCategory(firstCategoryUrl)
+        await setCategory(firstCategoryUrl)
       }
+    } else if (books.value.length === 0) {
+      await setCategory(activeCategoryUrl.value)
     }
   }
 
   async function setGlobalSource() {
     activeSourceUrl.value = GLOBAL_EXPLORE_SOURCE_URL
     categories.value = GLOBAL_EXPLORE_CATEGORIES
-    if (!categories.value.some((category) => category.url === activeCategoryUrl.value)) {
-      await setCategory(categories.value[0].url)
+    const targetCategory = categories.value.some((category) => category.url === activeCategoryUrl.value)
+      ? activeCategoryUrl.value
+      : categories.value[0].url
+    if (activeCategoryUrl.value === targetCategory && books.value.length > 0) {
+      saveLastSelection(activeSourceUrl.value, targetCategory)
+      return
     }
+    await setCategory(targetCategory)
   }
 
   async function loadCategories(source: BookSource) {
@@ -223,13 +282,17 @@ export const useExploreStore = defineStore('explore', () => {
   async function setCategory(url: string) {
     const nextUrl = url.trim()
     if (!nextUrl) return
-    if (activeCategoryUrl.value === nextUrl && books.value.length > 0) return
+    if (activeCategoryUrl.value === nextUrl && books.value.length > 0) {
+      saveLastSelection(activeSourceUrl.value, nextUrl)
+      return
+    }
 
     activeCategoryUrl.value = nextUrl
+    saveLastSelection(activeSourceUrl.value, nextUrl)
     const cacheKey = getCacheKey(activeSourceUrl.value, nextUrl)
     const cached = getSnapshot(cacheKey)
 
-    // 优先命中本地持久化与内存缓存：不刷新尽量保持，0ms 即开即显，支持弱网/离线浏览
+    // 优先命中本地持久化与内存缓存：有内容则不再自动刷新，仅支持手工刷新
     if (cached && cached.books.length > 0) {
       books.value = [...cached.books]
       page.value = cached.page
@@ -239,7 +302,7 @@ export const useExploreStore = defineStore('explore', () => {
       return
     }
 
-    // 首次访问该分类无缓存时，触发拉取
+    // 首次访问该分类且无缓存内容时，才自动拉取
     await resetAndFetch()
   }
 
@@ -314,8 +377,11 @@ export const useExploreStore = defineStore('explore', () => {
     }
   }
 
-  // 初始化时加载书源数据
+  // 初始化时加载书源数据：已有内容则不再重复触发初始化刷新
   async function init() {
+    if (activeSourceUrl.value && activeCategoryUrl.value && books.value.length > 0) {
+      return
+    }
     if (sourceStore.sources.length === 0) {
       await sourceStore.fetchSources()
     }

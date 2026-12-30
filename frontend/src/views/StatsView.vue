@@ -10,7 +10,14 @@
           </h1>
         </div>
         <div class="stats-actions">
-          <button class="stats-refresh-btn" :disabled="statsStore.loading" @click="handleRefresh">
+          <button
+            class="stats-refresh-btn"
+            type="button"
+            title="刷新数据"
+            aria-label="刷新数据"
+            :disabled="statsStore.loading"
+            @click="handleRefresh"
+          >
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -24,7 +31,7 @@
               <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
               <path d="M16 21h5v-5" />
             </svg>
-            刷新数据
+            <span class="refresh-btn-label">刷新数据</span>
           </button>
         </div>
       </div>
@@ -1028,24 +1035,30 @@ async function handleContinueRead(bookUrl: string) {
 }
 
 .stats-refresh-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 16px;
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-border-light);
-  background: var(--color-bg-elevated);
+  border: none;
+  background: var(--color-bg-sunken);
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
-  box-shadow: var(--shadow-xs);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
 .stats-refresh-btn:hover:not(:disabled) {
-  border-color: var(--color-primary-border);
+  background: var(--color-bg-active);
   color: var(--color-primary);
+}
+
+.stats-refresh-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .refresh-icon {
@@ -1904,18 +1917,48 @@ async function handleContinueRead(bookUrl: string) {
 
 @media (max-width: 640px) {
   .stats-content {
-    padding: 0 16px;
+    padding: 0 14px;
   }
   .stats-header {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 0 8px;
+    gap: 10px;
+  }
+  .stats-title {
+    font-size: 21px;
+    gap: 8px;
+  }
+  .stats-subtitle {
+    font-size: 12.5px;
   }
   .stats-actions {
-    width: 100%;
-    justify-content: flex-end;
+    width: auto;
+    flex-shrink: 0;
+  }
+  .stats-refresh-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  .refresh-icon {
+    width: 17px;
+    height: 17px;
+  }
+  .refresh-btn-label {
+    display: none;
+  }
+  .stats-scroll-area {
+    padding-top: 4px;
+    padding-bottom: calc(88px + var(--safe-area-bottom));
+    gap: 12px;
+  }
+  .kpi-card {
+    padding: 12px 13px;
   }
   .section-card {
-    padding: 14px;
+    padding: 13px 14px;
   }
   .active-summary {
     display: none;
