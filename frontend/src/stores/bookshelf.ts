@@ -1,6 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import {
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
+import {
   getBookshelfWithCacheInfo,
   getBookGroups,
   deleteBook as apiDeleteBook,
@@ -443,7 +447,19 @@ export const useBookshelfStore = defineStore('bookshelf', () => {
       sourceUrl: searchSourceUrl.value,
     }
     localStorage.setItem(SEARCH_PREFERENCES_KEY, JSON.stringify(preferences))
+    queueUserPreferencesPatch({
+      shared: {
+        search: preferences,
+      },
+    })
   }
+
+  subscribePreferencesSynced(() => {
+    const synced = loadSearchPreferences()
+    searchScope.value = synced.scope
+    searchGroup.value = synced.group
+    searchSourceUrl.value = synced.sourceUrl
+  })
 
   function startSearch(key: string, options: {
     scope?: SearchScope

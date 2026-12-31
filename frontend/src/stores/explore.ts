@@ -8,6 +8,7 @@ import {
   parseExploreCategories,
   type ExploreCategory,
 } from '../utils/exploreCategories'
+import { queueUserPreferencesPatch } from '../utils/userPreferencesSync'
 
 const GLOBAL_EXPLORE_SOURCE_URL = '__global_explore__'
 const GLOBAL_EXPLORE_CATEGORIES: ExploreCategory[] = [
@@ -54,7 +55,15 @@ function loadLastSelection(): { sourceUrl: string; categoryUrl: string } | null 
 function saveLastSelection(sourceUrl: string, categoryUrl: string) {
   try {
     if (typeof localStorage === 'undefined' || !sourceUrl) return
-    localStorage.setItem(EXPLORE_LAST_SELECTION_KEY, JSON.stringify({ sourceUrl, categoryUrl }))
+    const payload = { sourceUrl, categoryUrl }
+    localStorage.setItem(EXPLORE_LAST_SELECTION_KEY, JSON.stringify(payload))
+    queueUserPreferencesPatch({
+      shared: {
+        explore: {
+          lastSelection: payload,
+        },
+      },
+    })
   } catch {
     // ignore
   }

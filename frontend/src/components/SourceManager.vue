@@ -234,6 +234,11 @@ function createEmptySource(): BookSource {
   }
 }
 
+import {
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
+
 function loadSubscriptions(): SourceSubscription[] {
   try {
     const raw = localStorage.getItem(SUBSCRIPTION_KEY)
@@ -245,7 +250,18 @@ function loadSubscriptions(): SourceSubscription[] {
 
 function persistSubscriptions() {
   localStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(subscriptions.value))
+  queueUserPreferencesPatch({
+    shared: {
+      source: {
+        subscriptions: subscriptions.value,
+      },
+    },
+  })
 }
+
+subscribePreferencesSynced(() => {
+  subscriptions.value = loadSubscriptions()
+})
 
 async function loadSources(force = true) {
   try {

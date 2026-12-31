@@ -38,6 +38,17 @@ import {
   requestOpenAISpeechAudio,
 } from '../utils/openaiSpeech'
 import { requestHttpTtsAudio } from '../utils/httpTts'
+import {
+  getDeviceProfile,
+  readProfileStorage,
+  writeProfileStorage,
+  type DeviceProfile,
+} from '../utils/deviceProfile'
+import {
+  PREF_STORAGE_KEYS,
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
 
 const READER_SESSION_KEY = 'reader-last-session'
 const READER_READ_HISTORY_PREFIX = 'reader-read-history:'
@@ -130,12 +141,31 @@ const defaultConfig: ReadConfig = {
   marginRight: 24,
 }
 
-function loadConfig(): ReadConfig {
+function loadConfig(profile: DeviceProfile = getDeviceProfile()): ReadConfig {
   try {
-    const saved = localStorage.getItem('readConfig')
+    const saved = readProfileStorage(PREF_STORAGE_KEYS.readConfigBase, profile, 'readConfig')
     if (saved) return migrateLegacyReadConfig(JSON.parse(saved))
   } catch { /* ignore */ }
   return { ...defaultConfig }
+}
+
+function loadReaderThemeIndex(profile: DeviceProfile = getDeviceProfile()): number {
+  const raw = readProfileStorage(PREF_STORAGE_KEYS.readerThemeIndexBase, profile, 'reader-themeIndex')
+  const parsed = parseInt(raw || '0', 10)
+  return Number.isNaN(parsed) ? 0 : parsed
+}
+
+function hasCustomSpeechConfig(cfg: SpeechConfig): boolean {
+  return (
+    cfg.httpTtsEngines.length > 0 ||
+    cfg.provider !== defaultSpeechConfig.provider ||
+    !!cfg.openaiApiKey.trim() ||
+    (cfg.openaiBaseUrl.trim() !== '' && cfg.openaiBaseUrl.trim() !== defaultSpeechConfig.openaiBaseUrl) ||
+    cfg.openaiModel !== defaultSpeechConfig.openaiModel ||
+    cfg.openaiVoice !== defaultSpeechConfig.openaiVoice ||
+    cfg.speechRate !== defaultSpeechConfig.speechRate ||
+    cfg.speechPitch !== defaultSpeechConfig.speechPitch
+  )
 }
 
 function migrateLegacyReadConfig(saved: Partial<ReadConfig> & Record<string, unknown>): ReadConfig {
@@ -605,10 +635,22 @@ export const useReaderStore = defineStore('reader', () => {
   })
 
   /* ─── Reading config ─── */
-  const config = reactive<ReadConfig>(loadConfig())
+  let activeDeviceProfile: DeviceProfile = getDeviceProfile()
+  const config = reactive<ReadConfig>(loadConfig(activeDeviceProfile))
 
   function saveConfig() {
-    localStorage.setItem('readConfig', JSON.stringify(config))
+    const profile = getDeviceProfile()
+    activeDeviceProfile = profile
+    writeProfileStorage(PREF_STORAGE_KEYS.readConfigBase, JSON.stringify(config), profile, 'readConfig')
+    queueUserPreferencesPatch({
+      profiles: {
+        [profile]: {
+          reader: {
+            readConfig: { ...config },
+          },
+        },
+      },
+    })
   }
 
   function updateConfig<K extends keyof ReadConfig>(key: K, value: ReadConfig[K]) {
@@ -643,12 +685,23 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   /* ─── Theme ─── */
-  const themeIndex = ref(parseInt(localStorage.getItem('reader-themeIndex') || '0'))
+  const themeIndex = ref(loadReaderThemeIndex(activeDeviceProfile))
   const isNight = computed({
     get: () => appStore.theme === 'dark',
     set: (value: boolean) => {
+      const profile = getDeviceProfile()
+      activeDeviceProfile = profile
       appStore.setTheme(value ? 'dark' : 'light')
-      localStorage.setItem('reader-isNight', String(value))
+      writeProfileStorage(PREF_STORAGE_KEYS.readerIsNightBase, String(value), profile, 'reader-isNight')
+      queueUserPreferencesPatch({
+        profiles: {
+          [profile]: {
+            reader: {
+              isNight: value,
+            },
+          },
+        },
+      })
     },
   })
 
@@ -676,10 +729,41 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   function setThemeIndex(idx: number) {
+    const profile = getDeviceProfile()
+    activeDeviceProfile = profile
     themeIndex.value = idx
     isNight.value = false
-    localStorage.setItem('reader-themeIndex', String(idx))
-    localStorage.setItem('reader-isNight', 'false')
+    writeProfileStorage(PREF_STORAGE_KEYS.readerThemeIndexBase, String(idx), profile, 'reader-themeIndex')
+    writeProfileStorage(PREF_STORAGE_KEYS.readerIsNightBase, 'false', profile, 'reader-isNight')
+    queueUserPreferencesPatch({
+      profiles: {
+        [profile]: {
+          reader: {
+            themeIndex: idx,
+            isNight: false,
+          },
+        },
+      },
+    })
+  }
+
+  function reloadReaderPreferencesFromStorage(profile: DeviceProfile = getDeviceProfile()) {
+    activeDeviceProfile = profile
+    Object.assign(config, loadConfig(profile))
+    themeIndex.value = loadReaderThemeIndex(profile)
+  }
+
+  subscribePreferencesSynced(() => {
+    reloadReaderPreferencesFromStorage(getDeviceProfile())
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      const nextProfile = getDeviceProfile()
+      if (nextProfile !== activeDeviceProfile) {
+        reloadReaderPreferencesFromStorage(nextProfile)
+      }
+    })
   }
 
   function toggleNight() {
@@ -1136,8 +1220,13 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   let saveSpeechConfigTimeout: ReturnType<typeof setTimeout> | null = null
-  function saveSpeechConfig() {
+  const speechConfigSynced = ref(false)
+  let initSpeechConfigInFlight: Promise<void> | null = null
+
+  function saveSpeechConfig(options: { syncToServer?: boolean } = {}) {
+    const { syncToServer = true } = options
     localStorage.setItem('reader-speechConfig', JSON.stringify(speechConfig))
+    if (!syncToServer) return
     if (saveSpeechConfigTimeout) clearTimeout(saveSpeechConfigTimeout)
     saveSpeechConfigTimeout = setTimeout(() => {
       apiSaveSpeechConfig(speechConfig).catch(e => console.warn('Sync speech config failed:', e))
@@ -1145,22 +1234,41 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   async function initSpeechConfig() {
-    try {
-      const serverConfig = await getSpeechConfig()
-      if (serverConfig && Object.keys(serverConfig).length > 0) {
-        Object.assign(speechConfig, migrateSpeechConfig(serverConfig))
-        localStorage.setItem('reader-speechConfig', JSON.stringify(speechConfig))
-      } else {
-        // If server config is empty, sync local config up
-        apiSaveSpeechConfig(speechConfig).catch(e => console.warn('Sync up speech config failed:', e))
+    if (initSpeechConfigInFlight) return initSpeechConfigInFlight
+    initSpeechConfigInFlight = (async () => {
+      try {
+        const serverConfig = await getSpeechConfig()
+        speechConfigSynced.value = true
+        if (serverConfig && typeof serverConfig === 'object' && Object.keys(serverConfig).length > 0) {
+          const migrated = migrateSpeechConfig(serverConfig)
+          const shouldPreserveLocalEngines =
+            migrated.httpTtsEngines.length === 0 && speechConfig.httpTtsEngines.length > 0
+          if (shouldPreserveLocalEngines) {
+            migrated.httpTtsEngines = [...speechConfig.httpTtsEngines]
+            migrated.httpTtsActiveId = speechConfig.httpTtsActiveId || migrated.httpTtsEngines[0]?.id || ''
+          }
+          Object.assign(speechConfig, migrated)
+          localStorage.setItem('reader-speechConfig', JSON.stringify(speechConfig))
+          if (shouldPreserveLocalEngines) {
+            apiSaveSpeechConfig(speechConfig).catch(e => console.warn('Merge local HTTP TTS up failed:', e))
+          }
+        } else if (hasCustomSpeechConfig(speechConfig)) {
+          // Only bootstrap server when local actually has customized speech config
+          apiSaveSpeechConfig(speechConfig).catch(e => console.warn('Sync up speech config failed:', e))
+        }
+      } catch (e) {
+        console.warn('Init speech config failed:', e)
+      } finally {
+        initSpeechConfigInFlight = null
       }
-    } catch (e) {
-      console.warn('Init speech config failed:', e)
-    }
+    })()
+    return initSpeechConfigInFlight
   }
 
-  // Auto init
-  initSpeechConfig()
+  // Auto init only when already authenticated
+  if (localStorage.getItem('accessToken')) {
+    void initSpeechConfig()
+  }
 
   function fetchVoices() {
     if (!synth) return
@@ -1174,7 +1282,8 @@ export const useReaderStore = defineStore('reader', () => {
     if (!speechConfig.voiceName && voiceList.value.length > 0) {
       const zhVoice = voiceList.value.find((v) => v.lang.startsWith('zh-'))
       speechConfig.voiceName = (zhVoice || voiceList.value[0]).name
-      saveSpeechConfig()
+      // Auto-selected default system voice must never overwrite server speechConfig
+      saveSpeechConfig({ syncToServer: false })
     }
   }
 

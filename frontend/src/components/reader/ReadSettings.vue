@@ -572,11 +572,27 @@ const quickFontColors = [
   { name: '复古泛棕', value: '#5b4636', chipColor: '#5b4636' },
 ]
 
+import {
+  getDeviceProfile,
+  readProfileStorage,
+  writeProfileStorage,
+  type DeviceProfile,
+} from '../../utils/deviceProfile'
+import {
+  PREF_STORAGE_KEYS,
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../../utils/userPreferencesSync'
+
 const CUSTOM_THEME_PANEL_KEY = 'reader_custom_theme_panel_expanded'
 
-function getInitialCustomPanelState(): boolean {
+function getInitialCustomPanelState(profile: DeviceProfile = getDeviceProfile()): boolean {
   try {
-    const saved = localStorage.getItem(CUSTOM_THEME_PANEL_KEY)
+    const saved = readProfileStorage(
+      PREF_STORAGE_KEYS.customThemePanelBase,
+      profile,
+      profile === getDeviceProfile() ? CUSTOM_THEME_PANEL_KEY : undefined,
+    )
     if (saved !== null) {
       return saved === 'true'
     }
@@ -589,13 +605,23 @@ function getInitialCustomPanelState(): boolean {
 const showCustomPanel = ref(getInitialCustomPanelState())
 
 function setCustomPanelVisible(visible: boolean) {
+  const profile = getDeviceProfile()
   showCustomPanel.value = visible
-  try {
-    localStorage.setItem(CUSTOM_THEME_PANEL_KEY, String(visible))
-  } catch {
-    // ignore
-  }
+  writeProfileStorage(PREF_STORAGE_KEYS.customThemePanelBase, String(visible), profile, CUSTOM_THEME_PANEL_KEY)
+  queueUserPreferencesPatch({
+    profiles: {
+      [profile]: {
+        reader: {
+          customThemePanelExpanded: visible,
+        },
+      },
+    },
+  })
 }
+
+subscribePreferencesSynced(() => {
+  showCustomPanel.value = getInitialCustomPanelState(getDeviceProfile())
+})
 
 function handleCustomSwatchClick() {
   if (store.themeIndex === CUSTOM_THEME_INDEX && !store.isNight) {

@@ -7,6 +7,17 @@ import { applySystemTheme } from '../utils/systemUi'
 import { computeNeedSecureKey, readStoredSecureKey, SECURE_KEY_STORAGE_KEY } from '../utils/secureAccess'
 import { isNetworkOnline } from '../utils/nativeBridge'
 import { appLog } from '../utils/appLogger'
+import {
+  getDeviceProfile,
+  readProfileStorage,
+  writeProfileStorage,
+  type DeviceProfile,
+} from '../utils/deviceProfile'
+import {
+  PREF_STORAGE_KEYS,
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
 
 const USER_INFO_CACHE_KEY = 'reader_user_info_cache'
 
@@ -46,11 +57,15 @@ function persistUserInfo(user: UserInfo | null) {
 export const useAppStore = defineStore('app', () => {
   const STATS_KEY = 'reader-stats'
   // ─── Theme ───
-  const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null
-  const legacyReaderNight = localStorage.getItem('reader-isNight') === 'true'
-  const theme = ref<'light' | 'dark'>(
-    savedTheme || (legacyReaderNight ? 'dark' : 'light')
-  )
+  function loadProfileTheme(profile: DeviceProfile = getDeviceProfile()): 'light' | 'dark' {
+    const saved = readProfileStorage(PREF_STORAGE_KEYS.themeBase, profile, 'theme') as 'light' | 'dark' | null
+    if (saved === 'light' || saved === 'dark') return saved
+    const legacyNight = readProfileStorage(PREF_STORAGE_KEYS.readerIsNightBase, profile, 'reader-isNight') === 'true'
+    return legacyNight ? 'dark' : 'light'
+  }
+
+  let activeThemeProfile: DeviceProfile = getDeviceProfile()
+  const theme = ref<'light' | 'dark'>(loadProfileTheme(activeThemeProfile))
   const enabledUnreadBadgeBooks = ref<string[]>(JSON.parse(localStorage.getItem('enabledUnreadBadgeBooks') || '[]'))
   const enabledAiPanelBooks = ref<string[]>(JSON.parse(localStorage.getItem('enabledAiPanelBooks') || '[]'))
 
@@ -63,6 +78,13 @@ export const useAppStore = defineStore('app', () => {
       }
     }
     localStorage.setItem('enabledUnreadBadgeBooks', JSON.stringify(enabledUnreadBadgeBooks.value))
+    queueUserPreferencesPatch({
+      shared: {
+        shelf: {
+          enabledUnreadBadgeBooks: [...enabledUnreadBadgeBooks.value],
+        },
+      },
+    })
   }
 
   function toggleAiPanel(bookUrl: string, enabled: boolean) {
@@ -74,20 +96,65 @@ export const useAppStore = defineStore('app', () => {
       }
     }
     localStorage.setItem('enabledAiPanelBooks', JSON.stringify(enabledAiPanelBooks.value))
+    queueUserPreferencesPatch({
+      shared: {
+        shelf: {
+          enabledAiPanelBooks: [...enabledAiPanelBooks.value],
+        },
+      },
+    })
   }
 
   function setTheme(value: 'light' | 'dark') {
+    const profile = getDeviceProfile()
+    activeThemeProfile = profile
     theme.value = value
-    localStorage.setItem('theme', value)
+    writeProfileStorage(PREF_STORAGE_KEYS.themeBase, value, profile, 'theme')
     applySystemTheme(value)
+    queueUserPreferencesPatch({
+      profiles: {
+        [profile]: {
+          theme: value,
+        },
+      },
+    })
   }
 
   function toggleTheme() {
     setTheme(theme.value === 'light' ? 'dark' : 'light')
   }
 
+  function reloadAppPreferencesFromStorage(profile: DeviceProfile = getDeviceProfile()) {
+    activeThemeProfile = profile
+    theme.value = loadProfileTheme(profile)
+    try {
+      enabledUnreadBadgeBooks.value = JSON.parse(localStorage.getItem('enabledUnreadBadgeBooks') || '[]')
+    } catch {
+      enabledUnreadBadgeBooks.value = []
+    }
+    try {
+      enabledAiPanelBooks.value = JSON.parse(localStorage.getItem('enabledAiPanelBooks') || '[]')
+    } catch {
+      enabledAiPanelBooks.value = []
+    }
+  }
+
+  subscribePreferencesSynced(() => {
+    reloadAppPreferencesFromStorage(getDeviceProfile())
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      const nextProfile = getDeviceProfile()
+      if (nextProfile !== activeThemeProfile) {
+        activeThemeProfile = nextProfile
+        theme.value = loadProfileTheme(nextProfile)
+      }
+    })
+  }
+
   watch(theme, (val) => {
-    localStorage.setItem('theme', val)
+    writeProfileStorage(PREF_STORAGE_KEYS.themeBase, val, activeThemeProfile, 'theme')
     applySystemTheme(val)
   }, { immediate: true })
 

@@ -306,6 +306,17 @@ import ShelfLayoutMenu, { type ShelfLayout, type ShelfSortBy } from '../componen
 import SearchResults from '../components/SearchResults.vue'
 import CacheLibraryModal from '../components/CacheLibraryModal.vue'
 import type { Book, SearchBook } from '../types'
+import {
+  getDeviceProfile,
+  readProfileStorage,
+  writeProfileStorage,
+  type DeviceProfile,
+} from '../utils/deviceProfile'
+import {
+  PREF_STORAGE_KEYS,
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
 
 const SHELF_LAYOUT_MOBILE_KEY = 'reader_shelf_layout_mobile'
 const SHELF_LAYOUT_DESKTOP_KEY = 'reader_shelf_layout_desktop'
@@ -313,7 +324,8 @@ const SHELF_SORT_KEY = 'reader_shelf_sort_by'
 const VALID_LAYOUTS: ShelfLayout[] = ['list', 'grid-3', 'grid-4', 'minimal']
 const VALID_SORTS: ShelfSortBy[] = ['recent', 'updated', 'name']
 
-function loadShelfLayout(key: string): ShelfLayout {
+function loadShelfLayout(profile: DeviceProfile): ShelfLayout {
+  const key = profile === 'mobile' ? SHELF_LAYOUT_MOBILE_KEY : SHELF_LAYOUT_DESKTOP_KEY
   try {
     const val = localStorage.getItem(key) as ShelfLayout | null
     if (val && VALID_LAYOUTS.includes(val)) return val
@@ -323,9 +335,13 @@ function loadShelfLayout(key: string): ShelfLayout {
   return 'list'
 }
 
-function loadShelfSort(): ShelfSortBy {
+function loadShelfSort(profile: DeviceProfile): ShelfSortBy {
   try {
-    const val = localStorage.getItem(SHELF_SORT_KEY) as ShelfSortBy | null
+    const val = readProfileStorage(
+      PREF_STORAGE_KEYS.shelfSortBase,
+      profile,
+      profile === getDeviceProfile() ? SHELF_SORT_KEY : undefined,
+    ) as ShelfSortBy | null
     if (val && VALID_SORTS.includes(val)) return val
   } catch {
     // ignore
@@ -346,13 +362,17 @@ const showLayoutMenu = ref(false)
 const showSortMenu = ref(false)
 const showMoreMenu = ref(false)
 
-const isMobileViewport = ref(typeof window !== 'undefined' ? window.innerWidth <= 640 : false)
-const mobileLayout = ref<ShelfLayout>(loadShelfLayout(SHELF_LAYOUT_MOBILE_KEY))
-const desktopLayout = ref<ShelfLayout>(loadShelfLayout(SHELF_LAYOUT_DESKTOP_KEY))
-const shelfSortBy = ref<ShelfSortBy>(loadShelfSort())
+const isMobileViewport = ref(getDeviceProfile() === 'mobile')
+const mobileLayout = ref<ShelfLayout>(loadShelfLayout('mobile'))
+const desktopLayout = ref<ShelfLayout>(loadShelfLayout('desktop'))
+const mobileSortBy = ref<ShelfSortBy>(loadShelfSort('mobile'))
+const desktopSortBy = ref<ShelfSortBy>(loadShelfSort('desktop'))
 
 const activeLayout = computed<ShelfLayout>(() =>
   isMobileViewport.value ? mobileLayout.value : desktopLayout.value,
+)
+const shelfSortBy = computed<ShelfSortBy>(() =>
+  isMobileViewport.value ? mobileSortBy.value : desktopSortBy.value,
 )
 
 const sortLabel = computed(() => {
@@ -392,12 +412,20 @@ const sortedBooks = computed(() => {
 })
 
 function handleSelectSort(sort: ShelfSortBy) {
-  shelfSortBy.value = sort
-  try {
-    localStorage.setItem(SHELF_SORT_KEY, sort)
-  } catch {
-    // ignore
+  const profile: DeviceProfile = isMobileViewport.value ? 'mobile' : 'desktop'
+  if (profile === 'mobile') {
+    mobileSortBy.value = sort
+  } else {
+    desktopSortBy.value = sort
   }
+  writeProfileStorage(PREF_STORAGE_KEYS.shelfSortBase, sort, profile, SHELF_SORT_KEY)
+  queueUserPreferencesPatch({
+    profiles: {
+      [profile]: {
+        shelf: { sortBy: sort },
+      },
+    },
+  })
 }
 
 const topSnapshotSignature = computed(() =>
@@ -413,25 +441,35 @@ watch(topSnapshotSignature, (sig) => {
 })
 
 function handleSelectLayout(layout: ShelfLayout) {
-  if (isMobileViewport.value) {
+  const profile: DeviceProfile = isMobileViewport.value ? 'mobile' : 'desktop'
+  if (profile === 'mobile') {
     mobileLayout.value = layout
-    try {
-      localStorage.setItem(SHELF_LAYOUT_MOBILE_KEY, layout)
-    } catch {
-      // ignore
-    }
   } else {
     desktopLayout.value = layout
-    try {
-      localStorage.setItem(SHELF_LAYOUT_DESKTOP_KEY, layout)
-    } catch {
-      // ignore
-    }
   }
+  writeProfileStorage(PREF_STORAGE_KEYS.shelfLayoutBase, layout, profile)
+  queueUserPreferencesPatch({
+    profiles: {
+      [profile]: {
+        shelf: { layout },
+      },
+    },
+  })
 }
 
+function reloadShelfPreferencesFromStorage() {
+  mobileLayout.value = loadShelfLayout('mobile')
+  desktopLayout.value = loadShelfLayout('desktop')
+  mobileSortBy.value = loadShelfSort('mobile')
+  desktopSortBy.value = loadShelfSort('desktop')
+}
+
+subscribePreferencesSynced(() => {
+  reloadShelfPreferencesFromStorage()
+})
+
 function handleViewportResize() {
-  isMobileViewport.value = window.innerWidth <= 640
+  isMobileViewport.value = getDeviceProfile() === 'mobile'
 }
 const selectedBook = ref<Book | SearchBook | null>(null)
 const openingBookUrl = ref('')

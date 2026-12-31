@@ -416,6 +416,11 @@ const statsStore = useReadingStatsStore()
 const shelfStore = useBookshelfStore()
 const readerStore = useReaderStore()
 
+import {
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
+
 export type BookFilterType = 'all' | 'top10' | 'top30'
 const STATS_BOOK_FILTER_KEY = 'reader_stats_duration_filter'
 
@@ -435,7 +440,18 @@ function setDurationFilter(type: BookFilterType) {
   try {
     localStorage.setItem(STATS_BOOK_FILTER_KEY, type)
   } catch {}
+  queueUserPreferencesPatch({
+    shared: {
+      stats: {
+        durationFilter: type,
+      },
+    },
+  })
 }
+
+subscribePreferencesSynced(() => {
+  durationFilter.value = getSavedDurationFilter()
+})
 const searchKeyword = ref('')
 const selectedDateDetail = ref<any>(null)
 const openingBookUrl = ref('')

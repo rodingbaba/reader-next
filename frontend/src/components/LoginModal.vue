@@ -95,6 +95,8 @@ import { login, register } from '../api/user'
 import { useAppStore } from '../stores/app'
 import { isNativeApp } from '../utils/nativeBridge'
 import { useBookshelfStore } from '../stores/bookshelf'
+import { useReaderStore } from '../stores/reader'
+import { syncUserPreferencesFromServer } from '../utils/userPreferencesSync'
 import http from '../api/http'
 
 const props = defineProps<{
@@ -107,6 +109,7 @@ const emit = defineEmits<{
 
 const appStore = useAppStore()
 const shelfStore = useBookshelfStore()
+const readerStore = useReaderStore()
 const isNative = isNativeApp()
 
 const isLogin = ref(true)
@@ -176,6 +179,8 @@ async function handleSubmit() {
     close()
     shelfStore.fetchBooks()
     shelfStore.fetchGroups()
+    void syncUserPreferencesFromServer()
+    void readerStore.initSpeechConfig()
   } catch (e: unknown) {
     appStore.showToast((e as Error).message || '操作失败', 'error')
   } finally {

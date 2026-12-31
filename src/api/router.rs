@@ -335,6 +335,14 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::save_speech_config),
         )
         .route(
+            "/reader3/getUserPreferences",
+            get(handlers::get_user_preferences),
+        )
+        .route(
+            "/reader3/saveUserPreferences",
+            post(handlers::save_user_preferences),
+        )
+        .route(
             "/reader3/getVersionUpdate",
             get(handlers::get_version_update),
         )

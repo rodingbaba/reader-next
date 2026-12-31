@@ -178,15 +178,33 @@ const store = useExploreStore()
 const shelfStore = useBookshelfStore()
 const appStore = useAppStore()
 
+import {
+  getDeviceProfile,
+  readProfileStorage,
+  writeProfileStorage,
+  type DeviceProfile,
+} from '../utils/deviceProfile'
+import {
+  PREF_STORAGE_KEYS,
+  queueUserPreferencesPatch,
+  subscribePreferencesSynced,
+} from '../utils/userPreferencesSync'
+
 const scrollContainer = ref<HTMLElement>()
 const savedScrollTop = ref(0)
 const showDetail = ref(false)
 const selectedBook = ref<Book | SearchBook | null>(null)
 const addingUrls = ref<Set<string>>(new Set())
 
-function loadSavedViewMode(): 'grid' | 'list' {
+let activeExploreProfile: DeviceProfile = getDeviceProfile()
+
+function loadSavedViewMode(profile: DeviceProfile = getDeviceProfile()): 'grid' | 'list' {
   try {
-    const saved = localStorage.getItem(EXPLORE_VIEW_MODE_KEY)
+    const saved = readProfileStorage(
+      PREF_STORAGE_KEYS.exploreViewModeBase,
+      profile,
+      profile === getDeviceProfile() ? EXPLORE_VIEW_MODE_KEY : undefined,
+    )
     if (saved === 'grid' || saved === 'list') return saved
   } catch {
     // ignore
@@ -194,15 +212,35 @@ function loadSavedViewMode(): 'grid' | 'list' {
   return 'list'
 }
 
-const viewMode = ref<'grid' | 'list'>(loadSavedViewMode())
+const viewMode = ref<'grid' | 'list'>(loadSavedViewMode(activeExploreProfile))
 
 function toggleViewMode() {
+  const profile = getDeviceProfile()
+  activeExploreProfile = profile
   viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid'
-  try {
-    localStorage.setItem(EXPLORE_VIEW_MODE_KEY, viewMode.value)
-  } catch {
-    // ignore
-  }
+  writeProfileStorage(PREF_STORAGE_KEYS.exploreViewModeBase, viewMode.value, profile, EXPLORE_VIEW_MODE_KEY)
+  queueUserPreferencesPatch({
+    profiles: {
+      [profile]: {
+        explore: { viewMode: viewMode.value },
+      },
+    },
+  })
+}
+
+subscribePreferencesSynced(() => {
+  activeExploreProfile = getDeviceProfile()
+  viewMode.value = loadSavedViewMode(activeExploreProfile)
+})
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => {
+    const nextProfile = getDeviceProfile()
+    if (nextProfile !== activeExploreProfile) {
+      activeExploreProfile = nextProfile
+      viewMode.value = loadSavedViewMode(nextProfile)
+    }
+  })
 }
 
 const shelfBookUrlSet = computed(() => {

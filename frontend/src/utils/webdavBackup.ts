@@ -14,20 +14,23 @@ import {
   getBookSources,
   saveBookSources,
 } from '../api/source'
+import { saveSpeechConfig } from '../api/speechConfig'
 import type { Book, BookGroup, Bookmark, BookSource, ReplaceRule, RssSource } from '../types'
+import {
+  ALL_SYNCED_LOCAL_STORAGE_KEYS,
+  pushAllLocalPreferencesToServer,
+} from './userPreferencesSync'
 
 const BACKUP_VERSION = 1
-const LOCAL_STORAGE_KEYS = [
-  'theme',
-  'reader-stats',
-  'readConfig',
-  'reader-themeIndex',
-  'reader-isNight',
-  'reader-speechConfig',
-  'reader-last-session',
-  'reader-currentIndex',
-  'reader-source-subscriptions',
-]
+const LOCAL_STORAGE_KEYS = Array.from(
+  new Set([
+    ...ALL_SYNCED_LOCAL_STORAGE_KEYS,
+    'reader-stats',
+    'reader-speechConfig',
+    'reader-last-session',
+    'reader-currentIndex',
+  ]),
+)
 
 export interface WebdavBackupPayload {
   version: number
@@ -164,4 +167,15 @@ export async function restoreWebdavBackup(payload: WebdavBackupPayload) {
   }
 
   applyLocalState(payload.localState)
+
+  // Push restored preferences & speechConfig to server so other devices stay in sync
+  await pushAllLocalPreferencesToServer().catch(() => undefined)
+  const restoredSpeechRaw = localStorage.getItem('reader-speechConfig')
+  if (restoredSpeechRaw) {
+    try {
+      await saveSpeechConfig(JSON.parse(restoredSpeechRaw)).catch(() => undefined)
+    } catch {
+      // ignore malformed speechConfig
+    }
+  }
 }

@@ -36,6 +36,7 @@
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppStore } from './stores/app'
+import { useReaderStore } from './stores/reader'
 import AppTopBar from './components/AppTopBar.vue'
 import AppBottomNav from './components/AppBottomNav.vue'
 import SettingsDrawer from './components/SettingsDrawer.vue'
@@ -45,9 +46,14 @@ import UserManager from './components/UserManager.vue'
 import WebdavManager from './components/WebdavManager.vue'
 import { isNativeApp } from './utils/nativeBridge'
 import { flushAllPendingHeartbeats } from './utils/readingTracker'
+import {
+  resetUserPreferencesSyncState,
+  syncUserPreferencesFromServer,
+} from './utils/userPreferencesSync'
 
 const route = useRoute()
 const appStore = useAppStore()
+const readerStore = useReaderStore()
 let heartbeatSyncTimer: number | null = null
 
 function triggerGlobalHeartbeatSync() {
@@ -64,7 +70,12 @@ onMounted(() => {
     appStore.showLoginModal = true
   } else {
     // 后台静默校验登录态；断网不会重置 isLoggedIn，不阻塞 UI
-    void appStore.fetchUserInfo()
+    void appStore.fetchUserInfo().then(() => {
+      if (appStore.isLoggedIn) {
+        void syncUserPreferencesFromServer()
+        void readerStore.initSpeechConfig()
+      }
+    })
   }
 
   window.addEventListener('need-login', handleNeedLogin)
@@ -84,6 +95,7 @@ onMounted(() => {
 async function handleNeedLogin() {
   // 凭证失效，先清理本地凭证（含 userInfo 缓存）
   appStore.clearUser()
+  resetUserPreferencesSyncState()
   // 弹出一体化 LoginModal，让用户重新输入地址 + 账号密码
   appStore.showLoginModal = true
 }
